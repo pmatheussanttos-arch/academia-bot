@@ -124,7 +124,15 @@ describe('ferramenta enviar_link_pagamento', () => {
     assert.match(resultado, /EXATAMENTE/)
     assert.match(resultado, /Não diga que o pagamento foi recebido/)
     assert.match(resultado, /link\.infinitepay\.io\/garagefitacad\/VC1DLTMtSQ-xNLN4aIOBC-269,70/)
-    assert.match(resultado, /use chamar_humano/)
+    assert.match(resultado, /peça o comprovante por aqui/)
+    assert.doesNotMatch(resultado, /use chamar_humano/)
+    assert.match(resultado, /ainda NÃO tem cadastro registrado/, 'sem matrícula: lembra o cadastro antes do link')
+
+    const cadastrado = criarDepsDeAgente([usarFerramenta('enviar_link_pagamento', { plano: 'trimestral_vip' }), texto('ok')])
+    cadastrado.store.registrarMatricula({ chat: CHAT, nome: 'Ana Souza', telefone: CHAT, email: '', nascimento: '', plano: 'Trimestral VIP', pagamento: 'cartao', observacao: '' })
+    cadastrado.store.adicionarMensagem(CHAT, 'user', 'me manda o link de novo')
+    await responder(cadastrado.deps, CHAT, undefined)
+    assert.doesNotMatch(JSON.stringify(cadastrado.chamadas[1]!.messages.at(-1)!.content), /NÃO tem cadastro/)
   })
 
   it('plano sem link: manda dizer que o cartão é na recepção, sem inventar link', async () => {

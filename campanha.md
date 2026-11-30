@@ -4,7 +4,7 @@ Este arquivo é lido pelo bot a cada conversa. Ele entra no prompt SOZINHO entre
 
 inicio: 2026-11-02
 semana-final: 2026-11-23
-fim: 2026-11-30
+fim: 2026-11-29
 encerrada-ate: 2026-12-31
 
 ## campanha
@@ -147,7 +147,7 @@ Oi, {nome}! É a última semana da Black GarageFit. Se quiser garantir 7 meses p
 Oi, {nome}! Hoje é o último dia da Black GarageFit. Quer garantir o seu plano? Eu te envio o link de pagamento agora. 🖤
 
 ## encerrada
-A campanha Black GarageFit TERMINOU em 30/11/2026. Não ofereça mais "pague 6 e treine 7", "pague 12 e treine 14", nem o mês extra, e não diga que a Black está valendo. Se a pessoa falar de Black, promoção, story ou anúncio, use a mensagem abaixo e siga a conversa normal de vendas das instruções da academia.
+A campanha Black GarageFit TERMINOU. Não ofereça mais "pague 6 e treine 7", "pague 12 e treine 14", nem o mês extra, e não diga que a Black está valendo. Volte aos planos normais: siga as instruções da academia (descoberta, valores com enviar_valores, avaliação física e aula experimental). Só fale da Black se a pessoa perguntar dela, de promoção, do story ou do anúncio: nesse caso, use a mensagem abaixo e siga a conversa normal.
 
-9) Depois do encerramento (a partir de 01/12):
-{nome}, a Black acabou, mas posso te mostrar a melhor opção hoje. Seguimos com o Semestral VIP a R$ 79,90 por mês. Qual é o seu objetivo?
+9) Se a pessoa perguntar da Black (depois do encerramento):
+A Black já encerrou, mas temos ótimas opções pra você! 😊 Me conta: qual é o seu principal objetivo hoje?

@@ -33,6 +33,10 @@ export interface MatriculaSalva {
   telefone: string
   email: string
   nascimento: string
+  /** Idade em anos ("" quando não informada). */
+  idade: string
+  /** CPF só com dígitos ("" quando não informado). */
+  cpf: string
   plano: string
   pagamento: string
   observacao: string
@@ -118,6 +122,8 @@ export class Store {
     const colunas = (this.db.prepare('PRAGMA table_info(matriculas)').all() as unknown as Array<{ name: string }>).map((c) => c.name)
     if (!colunas.includes('lancada_em')) this.db.exec('ALTER TABLE matriculas ADD COLUMN lancada_em INTEGER')
     if (!colunas.includes('lancada_por')) this.db.exec("ALTER TABLE matriculas ADD COLUMN lancada_por TEXT NOT NULL DEFAULT ''")
+    if (!colunas.includes('idade')) this.db.exec("ALTER TABLE matriculas ADD COLUMN idade TEXT NOT NULL DEFAULT ''")
+    if (!colunas.includes('cpf')) this.db.exec("ALTER TABLE matriculas ADD COLUMN cpf TEXT NOT NULL DEFAULT ''")
     const colunasEventos = (this.db.prepare('PRAGMA table_info(eventos)').all() as unknown as Array<{ name: string }>).map((c) => c.name)
     if (!colunasEventos.includes('extra')) this.db.exec("ALTER TABLE eventos ADD COLUMN extra TEXT NOT NULL DEFAULT ''")
   }
@@ -230,17 +236,17 @@ export class Store {
 
   // --- Matrículas feitas pela conversa (a equipe lança na plataforma) ---
 
-  registrarMatricula(m: Omit<MatriculaSalva, 'id' | 'ts' | 'lancadaEm' | 'lancadaPor'>, ts = Date.now()): number {
+  registrarMatricula(m: Omit<MatriculaSalva, 'id' | 'ts' | 'lancadaEm' | 'lancadaPor' | 'idade' | 'cpf'> & { idade?: string; cpf?: string }, ts = Date.now()): number {
     const r = this.db
-      .prepare('INSERT INTO matriculas (ts, chat, nome, telefone, email, nascimento, plano, pagamento, observacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(ts, m.chat, m.nome, m.telefone, m.email, m.nascimento, m.plano, m.pagamento, m.observacao)
+      .prepare('INSERT INTO matriculas (ts, chat, nome, telefone, email, nascimento, idade, cpf, plano, pagamento, observacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(ts, m.chat, m.nome, m.telefone, m.email, m.nascimento, m.idade ?? '', m.cpf ?? '', m.plano, m.pagamento, m.observacao)
     return Number(r.lastInsertRowid)
   }
 
   /** As matrículas mais recentes, da mais nova para a mais antiga. */
   matriculas(limite = 100): MatriculaSalva[] {
     return this.db
-      .prepare('SELECT id, ts, chat, nome, telefone, email, nascimento, plano, pagamento, observacao, lancada_em AS lancadaEm, lancada_por AS lancadaPor FROM matriculas ORDER BY id DESC LIMIT ?')
+      .prepare('SELECT id, ts, chat, nome, telefone, email, nascimento, idade, cpf, plano, pagamento, observacao, lancada_em AS lancadaEm, lancada_por AS lancadaPor FROM matriculas ORDER BY id DESC LIMIT ?')
       .all(limite) as unknown as MatriculaSalva[]
   }
 

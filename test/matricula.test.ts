@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { FERRAMENTAS, responder, textoMatricula } from '../src/agent.js'
-import { IDADE_MINIMA, avisoDeMatricula, idadeEm, normalizarNascimento, normalizarTelefone, validarMatricula } from '../src/matricula.js'
+import { cpfValido, IDADE_MINIMA, avisoDeMatricula, idadeEm, normalizarNascimento, normalizarTelefone, validarMatricula } from '../src/matricula.js'
 import { REGRAS_FIXAS } from '../src/prompt.js'
 import { AGORA, criarDepsDeAgente, texto, usarFerramenta } from './helpers.js'
 
 const CHAT = '5511977776666'
-const COMPLETO = { nome: 'Maria Silva Souza', telefone: '(11) 97777-6666', email: 'maria@email.com', nascimento: '25/03/1990', plano: 'Anual VIP (12x de R$ 69,90)', pagamento: 'pix', observacao: '' }
+const COMPLETO = { nome: 'Maria Silva Souza', telefone: '(11) 97777-6666', email: 'maria@email.com', nascimento: '25/03/1990', idade: '36', cpf: '529.982.247-25', plano: 'Anual VIP (12x de R$ 69,90)', pagamento: 'pix', observacao: '' }
 const instrucoes = () => readFileSync('./instrucoes.md', 'utf8')
 
 describe('dados da matrícula', () => {
@@ -34,7 +34,7 @@ describe('dados da matrícula', () => {
   it('aceita o cadastro completo e normaliza tudo', () => {
     const v = validarMatricula(COMPLETO, AGORA)
     assert.ok(v.ok)
-    assert.deepEqual(v.dados, { nome: 'Maria Silva Souza', telefone: '5511977776666', email: 'maria@email.com', nascimento: '1990-03-25', plano: 'Anual VIP (12x de R$ 69,90)', pagamento: 'pix', observacao: '' })
+    assert.deepEqual(v.dados, { nome: 'Maria Silva Souza', telefone: '5511977776666', email: 'maria@email.com', nascimento: '1990-03-25', idade: '36', cpf: '52998224725', plano: 'Anual VIP (12x de R$ 69,90)', pagamento: 'pix', observacao: '' })
   })
 
   it('e-mail e nascimento são opcionais; cartão também vale', () => {
@@ -85,7 +85,32 @@ describe('dados da matrícula', () => {
     assert.ok(semDados.ok)
     const outro = avisoDeMatricula(semDados.dados, CHAT)
     assert.match(outro, /E-mail: \(não informado\)/)
-    assert.match(outro, /Pagamento: cartão na recepção/)
+    assert.match(outro, /Pagamento: cartão \(link de pagamento ou recepção\)/)
+    assert.match(aviso, /Idade: 36 anos/)
+    assert.match(aviso, /CPF: 529\.982\.247-25/)
+  })
+
+  it('CPF: confere os dígitos; quem não quiser passar registra "nao_informou"', () => {
+    assert.equal(cpfValido('529.982.247-25'), true)
+    assert.equal(cpfValido('52998224726'), false)
+    assert.equal(cpfValido('111.111.111-11'), false)
+    assert.equal(cpfValido('1234'), false)
+    const sem = validarMatricula({ ...COMPLETO, cpf: '' }, AGORA)
+    assert.ok(!sem.ok && /Falta o CPF/.test(sem.motivo) && /nao_informou/.test(sem.motivo))
+    const errado = validarMatricula({ ...COMPLETO, cpf: '529.982.247-26' }, AGORA)
+    assert.ok(!errado.ok && /CPF inválido/.test(errado.motivo))
+    const recusou = validarMatricula({ ...COMPLETO, cpf: 'nao_informou' }, AGORA)
+    assert.ok(recusou.ok && recusou.dados.cpf === '')
+    assert.match(avisoDeMatricula(recusou.dados, CHAT), /CPF: \(não informado: pegar na recepção\)/)
+  })
+
+  it('idade: obrigatória (ou a data de nascimento); menor de 13 não matricula', () => {
+    const sem = validarMatricula({ ...COMPLETO, idade: '', nascimento: '' }, AGORA)
+    assert.ok(!sem.ok && /Falta a idade/.test(sem.motivo))
+    const so = validarMatricula({ ...COMPLETO, idade: '28 anos', nascimento: '' }, AGORA)
+    assert.ok(so.ok && so.dados.idade === '28')
+    const crianca = validarMatricula({ ...COMPLETO, idade: '11', nascimento: '' }, AGORA)
+    assert.ok(!crianca.ok && /idade mínima é 13/.test(crianca.motivo))
   })
 })
 
@@ -94,7 +119,7 @@ describe('ferramenta registrar_matricula', () => {
 
   it('existe, pede todos os campos e deixa claro que não confirma pagamento', () => {
     const schema = ferramenta.input_schema as { properties: Record<string, { enum?: string[] }>; required: string[] }
-    assert.deepEqual(schema.required.sort(), ['email', 'ja_pagou', 'nascimento', 'nome', 'observacao', 'pagamento', 'plano', 'telefone'])
+    assert.deepEqual(schema.required.sort(), ['cpf', 'email', 'idade', 'ja_pagou', 'nascimento', 'nome', 'observacao', 'pagamento', 'plano', 'telefone'])
     assert.deepEqual(schema.properties.pagamento!.enum, ['pix', 'cartao'])
     assert.match(ferramenta.description!, /Não confirma pagamento: quem confere é a recepção/)
   })
@@ -165,10 +190,11 @@ describe('instruções da matrícula', () => {
 
   it('conduz sempre para a venda e pede os dados um por mensagem', () => {
     assert.match(i, /levar a pessoa a fechar um plano/)
-    assert.match(i, /recolha os dados \*\*um por mensagem\*\*/)
-    assert.match(i, /\*\*Nome completo\*\* \(nome e sobrenome\)/)
+    assert.match(i, /\*\*Cliente novo que fechou um plano SEMPRE é cadastrado ANTES de receber o link ou a chave Pix\.\*\*/)
+    assert.match(i, /me manda o seu \*\*nome completo\*\*, a sua \*\*idade\*\* e o seu \*\*CPF\*\* 😊/)
+    assert.match(i, /registre com cpf "nao_informou"/)
     assert.match(i, /O \*\*telefone\*\* é o do próprio WhatsApp da conversa: \*\*não pergunte\*\*/)
-    assert.match(i, /\*\*E-mail e data de nascimento não são necessários\*\*/)
+    assert.match(i, /E-mail e data de nascimento não são necessários: não peça/)
     assert.match(i, /"Vai ser no Pix ou no cartão\?"/)
     assert.match(i, /ferramenta \*\*registrar_matricula\*\*/)
   })

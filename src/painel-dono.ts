@@ -1,6 +1,6 @@
 import type { EstadoWhatsapp } from './baileys.js'
 import { rotulo } from './agenda.js'
-import { nascimentoBonito } from './matricula.js'
+import { cpfBonito, nascimentoBonito } from './matricula.js'
 import { ESPERA_ALERTA_MIN, MUDO_APOS_MIN, type AvaliacaoInfo, type ResumoPainel } from './metricas.js'
 import { descreverPausa, quando } from './pausa.js'
 import type { HandoffAtivo, MatriculaSalva, StatusComparecimento } from './store.js'
@@ -282,6 +282,8 @@ function cartaoMatriculas(d: DadosPainel): string {
     const q = rotulo(m.ts, d.fuso)
     const dados = [
       `WhatsApp: <a href="https://wa.me/${esc(m.telefone)}" target="_blank" rel="noopener noreferrer">+${esc(m.telefone)}</a>`,
+      m.idade ? `Idade: ${esc(m.idade)} anos` : '',
+      m.cpf ? `CPF: ${esc(cpfBonito(m.cpf))}` : 'CPF: (pegar na recepção)',
       m.email ? `E-mail: ${esc(m.email)}` : '',
       m.nascimento ? `Nascimento: ${esc(nascimentoBonito(m.nascimento))}` : '',
       m.observacao ? `Obs.: ${esc(m.observacao)}` : '',

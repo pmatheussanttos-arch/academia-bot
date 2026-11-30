@@ -50,7 +50,8 @@ describe('/health mostra se a campanha chegou ao servidor', () => {
   it('fase de hoje, ou "nenhuma" fora das datas', async () => {
     assert.equal(await campanha(app('2026-11-10T15:00:00Z')), 'ativa')
     assert.equal(await campanha(app('2026-11-25T15:00:00Z')), 'semana_final')
-    assert.equal(await campanha(app('2026-11-30T15:00:00Z')), 'ultimo_dia')
+    assert.equal(await campanha(app('2026-11-29T15:00:00Z')), 'ultimo_dia')
+    assert.equal(await campanha(app('2026-11-30T15:00:00Z')), 'encerrada')
     assert.equal(await campanha(app('2026-12-05T15:00:00Z')), 'encerrada')
     assert.equal(await campanha(app('2026-10-20T15:00:00Z')), 'nenhuma')
   })

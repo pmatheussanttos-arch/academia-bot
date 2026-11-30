@@ -10,7 +10,7 @@ import type { ClienteWhatsapp } from '../src/whatsapp.js'
 import { AGORA, SEGUNDA, chamarHumano, claudeFalso, criarConfigDeTeste, criarDepsDeAgente, texto, usarFerramenta } from './helpers.js'
 
 const FUSO = 'America/Sao_Paulo'
-const MATRICULA = { nome: 'Maria Silva Souza', telefone: '(11) 97777-6666', email: 'maria@email.com', nascimento: '25/03/1990', plano: 'Anual VIP', pagamento: 'pix', observacao: '' }
+const MATRICULA = { nome: 'Maria Silva Souza', telefone: '(11) 97777-6666', email: 'maria@email.com', nascimento: '25/03/1990', idade: '36', cpf: '529.982.247-25', plano: 'Anual VIP', pagamento: 'pix', observacao: '' }
 
 function sala(respostas: Parameters<typeof claudeFalso>[0], extra: Record<string, string> = {}) {
   const cfg = criarConfigDeTeste(extra)

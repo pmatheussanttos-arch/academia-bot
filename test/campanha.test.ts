@@ -20,7 +20,7 @@ function sistemaTexto(chamada: { system?: unknown }): string {
 describe('campanha.md (Black GarageFit)', () => {
   it('o arquivo carrega, com as datas da campanha e as duas seções', () => {
     assert.ok(real)
-    assert.deepEqual([real.inicio, real.semanaFinal, real.fim, real.encerradaAte], ['2026-11-02', '2026-11-23', '2026-11-30', '2026-12-31'])
+    assert.deepEqual([real.inicio, real.semanaFinal, real.fim, real.encerradaAte], ['2026-11-02', '2026-11-23', '2026-11-29', '2026-12-31'])
     assert.ok(real.texto.length > 3000)
     assert.ok(real.textoEncerrada.length > 100)
   })
@@ -63,8 +63,8 @@ describe('campanha.md (Black GarageFit)', () => {
   it('as mensagens-modelo estão todas lá, da 0 à 8, e a 9 só na seção de campanha encerrada', () => {
     for (const m of ['0)', '1)', '2)', '3)', '3b)', '3c)', '4)', '5)', '6)', '6b)', '6c)', '7)', '8)']) assert.ok(real.texto.includes(`\n${m} `), m)
     assert.doesNotMatch(real.texto, /\n9\) /)
-    assert.match(real.textoEncerrada, /9\) Depois do encerramento/)
-    assert.match(real.textoEncerrada, /a Black acabou, mas posso te mostrar a melhor opção hoje/)
+    assert.match(real.textoEncerrada, /9\) Se a pessoa perguntar da Black \(depois do encerramento\)/)
+    assert.match(real.textoEncerrada, /A Black já encerrou, mas temos ótimas opções pra você! 😊 Me conta: qual é o seu principal objetivo hoje\?/)
   })
 
   it('os links de pagamento do Semestral e do Anual existem e têm o valor da campanha', () => {
@@ -82,9 +82,10 @@ describe('a campanha entra e sai sozinha pelas datas (fuso de Brasília)', () =>
     assert.equal(fase('2026-11-02T00:00'), 'ativa')
     assert.equal(fase('2026-11-22T23:59'), 'ativa')
     assert.equal(fase('2026-11-23T00:00'), 'semana_final')
-    assert.equal(fase('2026-11-29T23:59'), 'semana_final')
-    assert.equal(fase('2026-11-30T00:00'), 'ultimo_dia')
-    assert.equal(fase('2026-11-30T23:59'), 'ultimo_dia', 'vale até o fim do dia 30 em Brasília (mesmo já sendo dia 1º em UTC)')
+    assert.equal(fase('2026-11-28T23:59'), 'semana_final')
+    assert.equal(fase('2026-11-29T00:00'), 'ultimo_dia')
+    assert.equal(fase('2026-11-29T23:59'), 'ultimo_dia', 'vale até o fim do dia 29 em Brasília (mesmo já sendo dia 30 em UTC)')
+    assert.equal(fase('2026-11-30T00:00'), 'encerrada', 'o Matheus encerrou a Black no dia 30 (planos normais)')
     assert.equal(fase('2026-12-01T00:00'), 'encerrada')
     assert.equal(fase('2026-12-31T23:59'), 'encerrada')
     assert.equal(fase('2027-01-01T00:00'), undefined, 'depois disso o arquivo é ignorado')
@@ -103,11 +104,11 @@ describe('a campanha entra e sai sozinha pelas datas (fuso de Brasília)', () =>
   })
 
   it('cada fase diz ao modelo que dia é e o que usar', () => {
-    assert.match(campanhaDoDia(real, brt('2026-11-10T10:00'), FUSO)!.aviso, /10\/11, a campanha está valendo \(até 30\/11\)/)
+    assert.match(campanhaDoDia(real, brt('2026-11-10T10:00'), FUSO)!.aviso, /10\/11, a campanha está valendo \(até 29\/11\)/)
     assert.match(campanhaDoDia(real, brt('2026-11-25T10:00'), FUSO)!.aviso, /SEMANA FINAL[^.]*mensagem 7/)
-    assert.match(campanhaDoDia(real, brt('2026-11-30T10:00'), FUSO)!.aviso, /ÚLTIMO DIA[^.]*mensagem 8/)
+    assert.match(campanhaDoDia(real, brt('2026-11-29T10:00'), FUSO)!.aviso, /ÚLTIMO DIA[^.]*mensagem 8/)
     const fim = campanhaDoDia(real, brt('2026-12-05T10:00'), FUSO)!
-    assert.match(fim.aviso, /terminou em 30\/11\. Não ofereça mais/)
+    assert.match(fim.aviso, /terminou em 29\/11\. Não ofereça mais/)
     assert.equal(fim.texto, real.textoEncerrada, 'depois do fim vale só a mensagem de encerramento, sem a oferta')
     assert.doesNotMatch(fim.texto, /Semestral VIP: 6x/)
   })
@@ -170,8 +171,9 @@ describe('a campanha chega ao modelo', () => {
     t.store.adicionarMensagem(CHAT, 'user', 'vi a Black no story')
     await responder(t.deps, CHAT, undefined)
     const s = sistemaTexto(t.chamadas[0]!)
-    assert.match(s, /A campanha Black GarageFit TERMINOU em 30\/11\/2026/)
-    assert.match(s, /a Black acabou, mas posso te mostrar a melhor opção hoje/)
+    assert.match(s, /A campanha Black GarageFit TERMINOU\. Não ofereça mais/)
+    assert.match(s, /Volte aos planos normais/)
+    assert.match(s, /A Black já encerrou, mas temos ótimas opções pra você!/)
     assert.doesNotMatch(s, /pague 6 e treine 7 \(6x/)
   })
 

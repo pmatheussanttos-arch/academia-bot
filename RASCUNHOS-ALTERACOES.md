@@ -154,4 +154,11 @@ Modelo do Matheus (conversa de 17/11): entender a pessoa com perguntas-chave e c
 
 ---
 
+## 9. Cadastro antes do pagamento e fim da Black (30/11/2026) — APLICADA
+
+- Caso Eduardo (30/11): o bot vendeu o Anual pelo link, mas não cadastrou. Agora cliente novo que fecha plano é cadastrado ANTES do link ou da chave Pix: o bot pede numa mensagem só **nome completo, idade e CPF** (telefone = o do WhatsApp) e usa registrar_matricula, que já manda o link/Pix. O CPF é conferido (dígitos verificadores); quem não quiser passar o CPF pelo WhatsApp é registrado sem ele (a recepção pega). Se o bot tentar mandar o link para alguém sem cadastro, o sistema avisa para cadastrar antes. Painel e aviso à equipe mostram idade e CPF.
+- **Black encerrada em 30/11** (pedido do Matheus): planos normais. Só fala da Black se perguntarem ("A Black já encerrou, mas temos ótimas opções...").
+
+---
+
 (próximas alterações entram aqui embaixo)

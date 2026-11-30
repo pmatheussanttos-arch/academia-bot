@@ -15,6 +15,10 @@ export interface DadosMatricula {
   email: string
   /** AAAA-MM-DD, ou vazio se a pessoa não quis informar. */
   nascimento: string
+  /** Idade em anos, como a pessoa disse ("" se informou a data de nascimento no lugar). */
+  idade: string
+  /** CPF só com os 11 dígitos, ou "" se a pessoa preferiu passar na recepção. */
+  cpf: string
   plano: string
   pagamento: FormaPagamento
   observacao: string
@@ -55,6 +59,27 @@ export function idadeEm(nascimentoISO: string, agora: Date): number {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
 
+/** Confere os dois dígitos verificadores do CPF. */
+export function cpfValido(bruto: string): boolean {
+  const d = SO_DIGITOS(bruto)
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false
+  const digito = (ate: number) => {
+    let soma = 0
+    for (let i = 0; i < ate; i++) soma += Number(d[i]) * (ate + 1 - i)
+    const resto = (soma * 10) % 11
+    return resto === 10 ? 0 : resto
+  }
+  return digito(9) === Number(d[9]) && digito(10) === Number(d[10])
+}
+
+/** 123.456.789-09 para mostrar à equipe. */
+export function cpfBonito(cpf: string): string {
+  return cpf.length === 11 ? `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}` : cpf
+}
+
+/** Quando a pessoa não quer passar o CPF pelo WhatsApp: a recepção pega depois. */
+export const CPF_NAO_INFORMADO = 'nao_informou'
+
 export const IDADE_MINIMA = 13
 
 /**
@@ -88,6 +113,28 @@ export function validarMatricula(entrada: Partial<Record<keyof DadosMatricula, s
     }
   }
 
+  const idadeBruta = (entrada.idade ?? '').trim()
+  let idade = ''
+  if (idadeBruta !== '') {
+    const n = Number(/\d{1,3}/.exec(idadeBruta)?.[0] ?? NaN)
+    if (!Number.isInteger(n) || n < 1 || n > 110) return { ok: false, motivo: 'Idade inválida: confirme a idade com o cliente (só o número de anos).' }
+    if (n < IDADE_MINIMA) {
+      return { ok: false, motivo: `O cliente tem ${n} anos e a idade mínima é ${IDADE_MINIMA}. Não registre a matrícula: use chamar_humano para a equipe orientar.` }
+    }
+    idade = String(n)
+  }
+  if (idade === '' && nascimento === '') return { ok: false, motivo: 'Falta a idade: peça a idade do cliente.' }
+
+  const cpfBruto = (entrada.cpf ?? '').trim()
+  let cpf = ''
+  if (cpfBruto.toLowerCase() !== CPF_NAO_INFORMADO) {
+    if (cpfBruto === '') {
+      return { ok: false, motivo: `Falta o CPF: peça o CPF do cliente. Se ele preferir não passar por aqui, registre com cpf = "${CPF_NAO_INFORMADO}" (a recepção pega depois).` }
+    }
+    if (!cpfValido(cpfBruto)) return { ok: false, motivo: 'CPF inválido (os números não conferem): peça para o cliente conferir e mandar de novo.' }
+    cpf = SO_DIGITOS(cpfBruto)
+  }
+
   const plano = (entrada.plano ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
   if (!plano) return { ok: false, motivo: 'Falta o plano escolhido: confirme qual plano o cliente quer.' }
 
@@ -97,7 +144,7 @@ export function validarMatricula(entrada: Partial<Record<keyof DadosMatricula, s
 
   return {
     ok: true,
-    dados: { nome, telefone, email, nascimento, plano, pagamento, observacao: (entrada.observacao ?? '').replace(/[\r\t]+/g, ' ').trim().slice(0, 300) },
+    dados: { nome, telefone, email, nascimento, idade, cpf, plano, pagamento, observacao: (entrada.observacao ?? '').replace(/[\r\t]+/g, ' ').trim().slice(0, 300) },
   }
 }
 
@@ -116,9 +163,11 @@ export function avisoDeMatricula(d: DadosMatricula, chat: string, jaPagou = fals
     `Nome: ${d.nome}`,
     `Telefone: +${d.telefone}`,
     ...(d.email ? [`E-mail: ${d.email}`] : ['E-mail: (não informado)']),
-    ...(d.nascimento ? [`Nascimento: ${nascimentoBonito(d.nascimento)}`] : ['Nascimento: (não informado)']),
+    ...(d.idade ? [`Idade: ${d.idade} anos`] : []),
+    ...(d.nascimento ? [`Nascimento: ${nascimentoBonito(d.nascimento)}`] : []),
+    `CPF: ${d.cpf ? cpfBonito(d.cpf) : '(não informado: pegar na recepção)'}`,
     `Plano: ${d.plano}`,
-    `Pagamento: ${d.pagamento === 'pix' ? 'Pix (o cliente recebeu a chave; confira o comprovante)' : 'cartão na recepção'}`,
+    `Pagamento: ${d.pagamento === 'pix' ? 'Pix (o cliente recebeu a chave; confira o comprovante)' : 'cartão (link de pagamento ou recepção)'}`,
     ...(d.observacao ? [`Obs.: ${d.observacao}`] : []),
     `Conversa: +${chat}`,
   ].join('\n')

@@ -8,7 +8,7 @@ import type { ClienteWhatsapp } from '../src/whatsapp.js'
 import { AGORA, SEGUNDA, chamarHumano, claudeFalso, criarConfigDeTeste, criarDepsDeAgente, texto, usarFerramenta } from './helpers.js'
 
 const CHAT = '5511977776666'
-const MATRICULA = { nome: 'Maria Silva Souza', telefone: '(11) 97777-6666', email: '', nascimento: '', plano: 'Anual VIP', pagamento: 'pix', observacao: '' }
+const MATRICULA = { nome: 'Maria Silva Souza', telefone: '(11) 97777-6666', email: '', nascimento: '', idade: '30', cpf: '529.982.247-25', plano: 'Anual VIP', pagamento: 'pix', observacao: '' }
 const DESDE = 0
 
 function comUso<T extends { content: unknown[]; stop_reason: string }>(r: T, usage: Record<string, number | null>) {

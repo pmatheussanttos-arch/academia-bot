@@ -123,6 +123,10 @@ const TIPO_VISITA = {
   description: 'Sempre avaliacao_fisica. A aula experimental e o treino NÃO têm horário marcado (é só vir no horário de funcionamento).',
 } as const
 
+/** Link pedido por alguém que ainda não tem matrícula registrada nesta conversa: lembra o cadastro antes. */
+export const AVISO_SEM_CADASTRO =
+  'ATENÇÃO: esta pessoa ainda NÃO tem cadastro registrado. Se ela é cliente NOVA (está fechando um plano agora), NÃO envie este link: peça numa mensagem só o nome completo, a idade e o CPF e use registrar_matricula com pagamento "cartao" (a mensagem dela já traz o link). Só envie o link abaixo se ela já é aluna (renovação ou mensalidade) ou se já foi cadastrada.'
+
 /** Aula experimental e treino não têm horário marcado: a ferramenta devolve isto em vez de agendar. */
 export const SEM_AGENDAR_EXPERIMENTAL =
   'NÃO AGENDADO: a aula experimental (e o treino) NÃO precisa de horário marcado. Não ofereça nem confirme horário. Diga ao cliente, em poucas palavras, que é só vir no horário de funcionamento das instruções, com roupa de treino, e pergunte se ele já tem o treino próprio (se não tiver, o treino é montado na avaliação física, que essa sim tem horário marcado).'
@@ -152,7 +156,7 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: 'enviar_link_pagamento',
     description:
-      'Devolve a mensagem com o link seguro de pagamento no cartão (InfinitePay) do plano escolhido. Use quando a pessoa disser que quer pagar no cartão ou pedir o link de pagamento, e já souber qual é o plano; se ainda não souber, pergunte qual plano. Não confirma pagamento: depois que a pessoa pagar, peça o comprovante e chame a equipe. Nunca peça dados do cartão pelo WhatsApp.',
+      'Devolve a mensagem com o link seguro de pagamento no cartão (InfinitePay) do plano escolhido. Use para ALUNO que vai renovar ou pagar a mensalidade, ou para quem já foi cadastrado e pediu o link de novo. Para cliente NOVO que está fechando um plano, NÃO use esta ferramenta: peça o nome completo, a idade e o CPF e use registrar_matricula, que já envia o link. Se ainda não souber o plano, pergunte. Não confirma pagamento: depois que a pessoa pagar, peça o comprovante. Nunca peça dados do cartão pelo WhatsApp.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -223,7 +227,7 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: 'registrar_matricula',
     description:
-      'Registra a matrícula do cliente e avisa a equipe, que depois lança na plataforma da academia. Use quando o cliente decidir fechar um plano E você já tiver o nome completo, o plano escolhido e a forma de pagamento (o telefone é o do próprio WhatsApp; e-mail e nascimento são opcionais). Se o cliente JÁ PAGOU (Pix ou link) e mandou o comprovante, use ja_pagou = true. A ferramenta devolve a mensagem final que você deve enviar ao cliente, com a chave Pix ou o link quando for o caso. Não confirma pagamento: quem confere é a recepção.',
+      'Registra a matrícula do cliente e avisa a equipe, que depois lança na plataforma da academia. Use SEMPRE que um cliente novo decidir fechar um plano, depois de pedir numa mensagem só o nome completo, a idade e o CPF (o telefone é o do próprio WhatsApp; e-mail e nascimento são opcionais) e de saber o plano e a forma de pagamento. Para cliente novo, é esta ferramenta que envia o link do cartão ou a chave Pix: não mande o link antes do cadastro. Se o cliente JÁ PAGOU (Pix ou link) e mandou o comprovante, use ja_pagou = true. A ferramenta devolve a mensagem final que você deve enviar ao cliente, com a chave Pix ou o link quando for o caso. Não confirma pagamento: quem confere é a recepção.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -231,13 +235,15 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
         nome: { type: 'string', description: 'Nome e sobrenome que o cliente escreveu nesta conversa.' },
         telefone: { type: 'string', description: 'Telefone com DDD, se o cliente informou. Use "" se não: o sistema usa o número do WhatsApp desta conversa.' },
         email: { type: 'string', description: 'E-mail do cliente. Use "" se ele não quiser informar.' },
-        nascimento: { type: 'string', description: 'Data de nascimento no formato DD/MM/AAAA. Use "" se ele não quiser informar.' },
+        nascimento: { type: 'string', description: 'Data de nascimento no formato DD/MM/AAAA, se o cliente informou. Use "" se não.' },
+        idade: { type: 'string', description: 'Idade em anos que o cliente informou, por exemplo "28".' },
+        cpf: { type: 'string', description: 'CPF que o cliente informou (com ou sem pontos). Se ele preferir não passar o CPF por aqui, use "nao_informou".' },
         plano: { type: 'string', description: 'Plano escolhido, como o cliente vai reconhecer. Ex.: "Anual VIP (12x de R$ 69,90)".' },
         pagamento: { type: 'string', enum: ['pix', 'cartao'], description: 'Como o cliente vai pagar.' },
         observacao: { type: 'string', description: 'Algo que a equipe precise saber. Use "" se não houver.' },
         ja_pagou: { type: 'boolean', description: 'true se o cliente já pagou (Pix ou link do cartão) e enviou o comprovante; a equipe então só confere o comprovante. false se ainda vai pagar.' },
       },
-      required: ['nome', 'telefone', 'email', 'nascimento', 'plano', 'pagamento', 'observacao', 'ja_pagou'],
+      required: ['nome', 'telefone', 'email', 'nascimento', 'idade', 'cpf', 'plano', 'pagamento', 'observacao', 'ja_pagou'],
       additionalProperties: false,
     },
   },
@@ -341,9 +347,10 @@ async function executarFerramenta(
     if (!mensagem) {
       return resultado(bloco, `Não há link de pagamento para ${PLANOS_PAGAMENTO[plano]}. Diga que o cartão é passado na recepção da academia (ou ofereça o Pix) e siga a conversa.`)
     }
+    const semCadastro = !deps.store.matriculas(500).some((m) => m.chat === chat)
     return resultado(
       bloco,
-      `Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar o link nem nenhuma palavra e sem acrescentar texto antes ou depois. Não diga que o pagamento foi recebido. Quando a pessoa disser que pagou, peça o comprovante e use chamar_humano.\n---\n${mensagem}\n---`,
+      `${semCadastro ? `${AVISO_SEM_CADASTRO}\n\n` : ''}Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar o link nem nenhuma palavra e sem acrescentar texto antes ou depois. Não diga que o pagamento foi recebido. Quando a pessoa disser que pagou, peça o comprovante por aqui (o sistema avisa a equipe quando ele chega).\n---\n${mensagem}\n---`,
     )
   }
 
@@ -399,6 +406,8 @@ async function executarFerramenta(
         telefone: campo(entrada.telefone, 30) || (/^55\d{10,11}$/.test(chat) ? chat : ''),
         email: campo(entrada.email, 120),
         nascimento: campo(entrada.nascimento, 20),
+        idade: campo(entrada.idade, 10),
+        cpf: campo(entrada.cpf, 20),
         plano: campo(entrada.plano, 80),
         pagamento: campo(entrada.pagamento, 10),
         observacao: campo(entrada.observacao, 300),

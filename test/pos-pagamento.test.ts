@@ -7,7 +7,7 @@ import { criarDepsDeAgente, texto, usarFerramenta } from './helpers.js'
 
 const CHAT = '553288465841' // sem o 9
 const LID = '277038426505415'
-const MATRICULA = { nome: 'Andressa Oliveira de Paula', telefone: '', email: '', nascimento: '', plano: 'Anual VIP', pagamento: 'pix', observacao: '', ja_pagou: true }
+const MATRICULA = { nome: 'Andressa Oliveira de Paula', telefone: '', email: '', nascimento: '', idade: '30', cpf: '529.982.247-25', plano: 'Anual VIP', pagamento: 'pix', observacao: '', ja_pagou: true }
 
 function montar(respostas: Parameters<typeof criarDepsDeAgente>[0], extra: Record<string, string> = {}) {
   const base = criarDepsDeAgente(respostas, { WHATSAPP_MODO: 'qr', ...extra })
