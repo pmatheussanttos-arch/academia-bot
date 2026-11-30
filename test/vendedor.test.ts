@@ -94,7 +94,7 @@ describe('diária e entender o pedido real', () => {
   })
   it('diária: Pix antes de vir, com chave, nome do Pix e comprovante', () => {
     assert.match(i, /de preferência \*\*pelo Pix, antes de vir\*\*/)
-    assert.match(i, /🏢 Nome no Pix: MATHEUS S FERREIRA ACADEMIA LTDA\n  💰 Valor: R\$ 15,00 por dia/)
+    assert.match(i, /use a ferramenta `enviar_pix` com motivo "diaria" e valor "R\$ 15,00"/)
     const m = readFileSync(new URL('../mensagens.md', import.meta.url), 'utf8')
     assert.match(m, /## matricula-pix[\s\S]*🏢 Nome no Pix: MATHEUS S FERREIRA ACADEMIA LTDA/)
     assert.doesNotMatch(m, /🏢 GarageFit Academia/)
@@ -110,7 +110,7 @@ describe('pedido direto: resposta direta, sem empurrar a Black', () => {
   const c = readFileSync(new URL('../campanha.md', import.meta.url), 'utf8')
   it('chave Pix e pagamento: passa a chave na hora, com o nome do Pix, e pede o comprovante', () => {
     assert.match(i, /### Pedido direto: responda direto \(vale mais do que o roteiro e do que a campanha\)/)
-    assert.match(i, /"Claro! Segue o Pix 😊\n  🔑 Chave \(CNPJ\): 35\.950\.235\/0001-29\n  🏢 Nome no Pix: MATHEUS S FERREIRA ACADEMIA LTDA\n  Depois é só me mandar o comprovante por aqui que a equipe confere\."/)
+    assert.match(i, /passe a chave na hora com a ferramenta `enviar_pix`/)
     assert.match(i, /não ofereça a Black e não peça nome para "cadastro" antes de responder/)
   })
   it('aluno atual não vira lead nem recebe a Black sem pedir', () => {

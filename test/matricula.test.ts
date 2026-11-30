@@ -190,13 +190,12 @@ describe('instruções da matrícula', () => {
 
   it('conduz sempre para a venda e pede os dados um por mensagem', () => {
     assert.match(i, /levar a pessoa a fechar um plano/)
-    assert.match(i, /\*\*Cliente novo que fechou um plano SEMPRE é cadastrado ANTES de receber o link ou a chave Pix\.\*\*/)
-    assert.match(i, /me manda o seu \*\*nome completo\*\*, a sua \*\*idade\*\* e o seu \*\*CPF\*\* 😊/)
+    assert.match(i, /o \*\*sistema responde e pede sozinho\*\* o nome completo, a idade e o CPF/)
     assert.match(i, /registre com cpf "nao_informou"/)
     assert.match(i, /O \*\*telefone\*\* é o do próprio WhatsApp da conversa: \*\*não pergunte\*\*/)
     assert.match(i, /E-mail e data de nascimento não são necessários: não peça/)
     assert.match(i, /"Vai ser no Pix ou no cartão\?"/)
-    assert.match(i, /ferramenta \*\*registrar_matricula\*\*/)
+    assert.match(i, /use \*\*registrar_matricula\*\* com \*\*ja_pagou = true\*\*/)
   })
 
   it('o bot NUNCA diz que o pagamento caiu; ao receber o comprovante não pede nome nem transfere', () => {

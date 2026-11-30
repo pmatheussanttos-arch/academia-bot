@@ -2,6 +2,7 @@ import { ehNumeroDaEquipe, remetentePermitido } from './config.js'
 import { EVENTO_ANUNCIO, ehTextoDeAnuncio } from './anuncio.js'
 import { anotar, encaminharParaHumano, msgErroTecnico, responder, type AgenteDeps } from './agent.js'
 import { carregarMensagens, renderizar } from './mensagens.js'
+import { EVENTO_CADASTRO_PEDIDO, precisaPedirCadastro, textoCadastroPosPagamento } from './pagamento-primeiro.js'
 import { formatarWhatsapp, linkRecepcao } from './recepcao.js'
 import { MOTIVO_DA_EQUIPE, type Store } from './store.js'
 import type { ClienteWhatsapp, MensagemRecebida } from './whatsapp.js'
@@ -225,6 +226,11 @@ export async function tratarMensagem(deps: AtendimentoDeps, msg: MensagemRecebid
         await deps.notificar(
           [`📎 Cliente enviou ${descricao}`, `Nome: ${msg.nome?.trim() || '(sem nome no perfil)'}`, `WhatsApp: ${formatarWhatsapp(msg.from)}`, 'Pode ser o comprovante de pagamento: confira no WhatsApp da academia. O bot continua atendendo a conversa.'].join('\n'),
         )
+        // Matrícula nova que pagou primeiro: junto com o "recebi", pede o cadastro (uma vez só por pagamento).
+        if (precisaPedirCadastro(store, msg.from)) {
+          anotar(() => store.registrarEvento(EVENTO_CADASTRO_PEDIDO, msg.from, 'depois do comprovante'))
+          return await enviar(deps, msg, `${textoArquivoRecebido(cfg, msg.tipo)}\n${MARCA_NOVA_MENSAGEM}\n${textoCadastroPosPagamento(cfg.mensagensPath)}`)
+        }
         return await enviar(deps, msg, textoArquivoRecebido(cfg, msg.tipo))
       } else {
         return await enviar(deps, msg, msgAudio(cfg))

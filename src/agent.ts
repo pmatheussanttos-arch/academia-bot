@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { EVENTO_PAGAMENTO_NOVO, textoPix } from './pagamento-primeiro.js'
 import { DICA_ANUNCIO, EVENTO_ANUNCIO } from './anuncio.js'
 import type { PeriodoPedido, ServicoAgenda } from './agendamento.js'
 import type { Config } from './config.js'
@@ -123,10 +124,6 @@ const TIPO_VISITA = {
   description: 'Sempre avaliacao_fisica. A aula experimental e o treino NÃO têm horário marcado (é só vir no horário de funcionamento).',
 } as const
 
-/** Link pedido por alguém que ainda não tem matrícula registrada nesta conversa: lembra o cadastro antes. */
-export const AVISO_SEM_CADASTRO =
-  'ATENÇÃO: esta pessoa ainda NÃO tem cadastro registrado. Se ela é cliente NOVA (está fechando um plano agora), NÃO envie este link: peça numa mensagem só o nome completo, a idade e o CPF e use registrar_matricula com pagamento "cartao" (a mensagem dela já traz o link). Só envie o link abaixo se ela já é aluna (renovação ou mensalidade) ou se já foi cadastrada.'
-
 /** Aula experimental e treino não têm horário marcado: a ferramenta devolve isto em vez de agendar. */
 export const SEM_AGENDAR_EXPERIMENTAL =
   'NÃO AGENDADO: a aula experimental (e o treino) NÃO precisa de horário marcado. Não ofereça nem confirme horário. Diga ao cliente, em poucas palavras, que é só vir no horário de funcionamento das instruções, com roupa de treino, e pergunte se ele já tem o treino próprio (se não tiver, o treino é montado na avaliação física, que essa sim tem horário marcado).'
@@ -156,14 +153,30 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: 'enviar_link_pagamento',
     description:
-      'Devolve a mensagem com o link seguro de pagamento no cartão (InfinitePay) do plano escolhido. Use para ALUNO que vai renovar ou pagar a mensalidade, ou para quem já foi cadastrado e pediu o link de novo. Para cliente NOVO que está fechando um plano, NÃO use esta ferramenta: peça o nome completo, a idade e o CPF e use registrar_matricula, que já envia o link. Se ainda não souber o plano, pergunte. Não confirma pagamento: depois que a pessoa pagar, peça o comprovante. Nunca peça dados do cartão pelo WhatsApp.',
+      'Devolve a mensagem com o link seguro de pagamento no cartão (InfinitePay) do plano escolhido. Use assim que a pessoa escolher o plano e quiser pagar no cartão (cliente novo fechando agora, ou aluno renovando). Cliente novo PAGA PRIMEIRO: não peça cadastro antes do link (o sistema pede nome, idade e CPF quando o comprovante chegar). Se ainda não souber o plano, pergunte. Não confirma pagamento. Nunca peça dados do cartão pelo WhatsApp.',
     strict: true,
     input_schema: {
       type: 'object',
       properties: {
         plano: { type: 'string', enum: [...CHAVES_PLANOS], description: 'O plano que a pessoa quer pagar: 3x_por_semana, acesso_livre, trimestral_vip, semestral_vip ou anual_vip.' },
+        matricula_nova: { type: 'boolean', description: 'true se é cliente novo fechando um plano agora (depois do comprovante o sistema pede o cadastro); false se é aluno renovando ou pagando a mensalidade.' },
       },
-      required: ['plano'],
+      required: ['plano', 'matricula_nova'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'enviar_pix',
+    description:
+      'Devolve a mensagem oficial do Pix (chave CNPJ e o nome que aparece no Pix). Use sempre que a pessoa pedir a chave Pix ou quiser pagar no Pix: matrícula nova (cliente novo PAGA PRIMEIRO, sem cadastro antes; o sistema pede nome, idade e CPF quando o comprovante chegar), mensalidade ou renovação de aluno, ou diária. Envie exatamente o que ela devolver. Não confirma pagamento.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: {
+        motivo: { type: 'string', enum: ['matricula_nova', 'mensalidade_ou_renovacao', 'diaria', 'outro'], description: 'Para que é o pagamento.' },
+        valor: { type: 'string', description: 'Valor a pagar, se você souber pelas instruções (ex.: "R$ 838,80" ou "R$ 15,00"). Use "" se não souber.' },
+      },
+      required: ['motivo', 'valor'],
       additionalProperties: false,
     },
   },
@@ -227,7 +240,7 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: 'registrar_matricula',
     description:
-      'Registra a matrícula do cliente e avisa a equipe, que depois lança na plataforma da academia. Use SEMPRE que um cliente novo decidir fechar um plano, depois de pedir numa mensagem só o nome completo, a idade e o CPF (o telefone é o do próprio WhatsApp; e-mail e nascimento são opcionais) e de saber o plano e a forma de pagamento. Para cliente novo, é esta ferramenta que envia o link do cartão ou a chave Pix: não mande o link antes do cadastro. Se o cliente JÁ PAGOU (Pix ou link) e mandou o comprovante, use ja_pagou = true. A ferramenta devolve a mensagem final que você deve enviar ao cliente, com a chave Pix ou o link quando for o caso. Não confirma pagamento: quem confere é a recepção.',
+      'Registra a matrícula do cliente e avisa a equipe, que depois lança na plataforma da academia. Use quando o cliente novo mandar o nome completo, a idade e o CPF (o telefone é o do próprio WhatsApp; e-mail e nascimento são opcionais) e você souber o plano e a forma de pagamento. O normal é a pessoa pagar primeiro (link ou Pix) e mandar os dados depois do comprovante: aí use ja_pagou = true. Se ela preferir fazer o cadastro antes ou pagar na recepção, use ja_pagou = false (a mensagem traz a chave Pix ou o link). Se o cliente JÁ PAGOU (Pix ou link) e mandou o comprovante, use ja_pagou = true. A ferramenta devolve a mensagem final que você deve enviar ao cliente, com a chave Pix ou o link quando for o caso. Não confirma pagamento: quem confere é a recepção.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -347,10 +360,20 @@ async function executarFerramenta(
     if (!mensagem) {
       return resultado(bloco, `Não há link de pagamento para ${PLANOS_PAGAMENTO[plano]}. Diga que o cartão é passado na recepção da academia (ou ofereça o Pix) e siga a conversa.`)
     }
-    const semCadastro = !deps.store.matriculas(500).some((m) => m.chat === chat)
+    const nova = entrada.matricula_nova === true
+    if (nova) anotar(() => deps.store.registrarEvento(EVENTO_PAGAMENTO_NOVO, chat, plano))
     return resultado(
       bloco,
-      `${semCadastro ? `${AVISO_SEM_CADASTRO}\n\n` : ''}Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar o link nem nenhuma palavra e sem acrescentar texto antes ou depois. Não diga que o pagamento foi recebido. Quando a pessoa disser que pagou, peça o comprovante por aqui (o sistema avisa a equipe quando ele chega).\n---\n${mensagem}\n---`,
+      `${nova ? 'Matrícula nova: NÃO peça cadastro agora. Quando o comprovante chegar, o sistema pede o nome completo, a idade e o CPF sozinho.\n\n' : ''}Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar o link nem nenhuma palavra e sem acrescentar texto antes ou depois. Não diga que o pagamento foi recebido. Quando a pessoa disser que pagou, peça o comprovante por aqui (o sistema avisa a equipe quando ele chega).\n---\n${mensagem}\n---`,
+    )
+  }
+
+  if (bloco.name === 'enviar_pix') {
+    const motivo = entrada.motivo
+    if (motivo === 'matricula_nova') anotar(() => deps.store.registrarEvento(EVENTO_PAGAMENTO_NOVO, chat, 'pix'))
+    return resultado(
+      bloco,
+      `${motivo === 'matricula_nova' ? 'Matrícula nova: NÃO peça cadastro agora. Quando o comprovante chegar, o sistema pede o nome completo, a idade e o CPF sozinho.\n\n' : ''}Envie ao cliente EXATAMENTE a mensagem entre as linhas "---" (pode pôr uma frase curta antes, como "Claro!"). Não diga que o pagamento foi recebido.\n---\n${textoPix(deps.cfg.mensagensPath, campo(entrada.valor, 20))}\n---`,
     )
   }
 

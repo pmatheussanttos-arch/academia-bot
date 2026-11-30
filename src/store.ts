@@ -362,6 +362,12 @@ export class Store {
   }
 
   /** Aconteceu algum destes eventos nesta conversa depois de `desde`? (ex.: avaliação marcada ou matrícula feita) */
+  /** Quando foi o último evento deste tipo nesta conversa (undefined se nunca). */
+  ultimoEvento(chat: string, tipo: string): number | undefined {
+    const r = this.db.prepare('SELECT MAX(ts) AS ts FROM eventos WHERE chat = ? AND tipo = ?').get(chat, tipo) as unknown as { ts: number | null }
+    return r.ts ?? undefined
+  }
+
   teveEvento(chat: string, tipos: string[], desde: number): boolean {
     const marcas = tipos.map(() => '?').join(',')
     return this.db.prepare(`SELECT 1 FROM eventos WHERE chat = ? AND ts >= ? AND tipo IN (${marcas}) LIMIT 1`).get(chat, desde, ...tipos) !== undefined

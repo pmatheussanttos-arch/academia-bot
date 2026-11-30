@@ -161,4 +161,8 @@ Modelo do Matheus (conversa de 17/11): entender a pessoa com perguntas-chave e c
 
 ---
 
+**Ajuste (30/11/2026, Matheus: "pode pagar primeiro, depois pega o cadastro"):** cliente novo **paga primeiro** (link com matricula_nova ou ferramenta enviar_pix) e, quando o comprovante chega, o sistema responde "Recebi a imagem!" e já pede **nome completo, idade e CPF** (uma vez por venda, até 7 dias depois do link/Pix). Com os dados, o bot registra a matrícula como já paga. Aluno pagando mensalidade não recebe pedido de cadastro. Textos editáveis no mensagens.md: seções `pix` e `cadastro-pos-pagamento`.
+
+---
+
 (próximas alterações entram aqui embaixo)

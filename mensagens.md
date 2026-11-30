@@ -149,3 +149,12 @@ Mas quem realmente quer resultado escolhe nossos planos VIP, que saem muito mais
 ✅ Convidado grátis (15 dias no Semestral | 1 mês no Anual)
 
 Qual desses encaixa melhor no seu objetivo? 💪🏼
+
+## pix
+Segue o Pix 😊
+🔑 Chave (CNPJ): 35.950.235/0001-29
+🏢 Nome no Pix: MATHEUS S FERREIRA ACADEMIA LTDA{valor}
+Depois é só me mandar o comprovante por aqui.
+
+## cadastro-pos-pagamento
+Pra finalizar o seu cadastro, me manda o seu nome completo, a sua idade e o seu CPF 😊
