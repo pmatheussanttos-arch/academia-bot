@@ -36,3 +36,27 @@ describe('aviso quando a IA recusa por falta de crédito ou chave', () => {
     assert.equal(avisos.filter((a) => /acabou o crédito/.test(a)).length, 1)
   })
 })
+
+describe('o log conta o que aconteceu com cada mensagem', () => {
+  it('"recebi" e "respondi" aparecem; o limite por hora também deixa rastro', async () => {
+    const base = criarDepsDeAgente([{ content: [{ type: 'text', text: 'Oi!' }], stop_reason: 'end_turn' } as never], { LIMITE_MSGS_POR_HORA: '1' })
+    const linhas: string[] = []
+    const original = console.log
+    console.log = (...a: unknown[]) => { linhas.push(a.join(' ')) }
+    try {
+      const deps: AtendimentoDeps = { ...base.deps, wa: { async enviarTexto() {}, async marcarLida() {} }, avisarErro: async () => {} }
+      const msg = (t: string) => ({ wamid: `w${Math.random()}`, from: '5532999887766', nome: 'Edu', tipo: 'text', texto: t })
+      await tratarMensagem(deps, msg('oi'))
+      await tratarMensagem(deps, msg('oi de novo'))
+      await tratarMensagem(deps, msg('e agora'))
+      await tratarMensagem(deps, { ...msg(''), tipo: 'sticker' })
+    } finally {
+      console.log = original
+    }
+    const log = linhas.join('\n')
+    assert.match(log, /\[atendimento\] recebi de \+5532999887766: texto de 2 caracteres/)
+    assert.match(log, /\[atendimento\] respondi a \+5532999887766 \(1 mensagem\)/)
+    assert.match(log, /passou do limite de 1 mensagens por hora: não respondo/)
+    assert.match(log, /mandou "sticker": tipo que o bot não responde/)
+  })
+})

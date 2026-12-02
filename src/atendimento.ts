@@ -165,6 +165,7 @@ async function enviar(deps: AtendimentoDeps, msg: MensagemRecebida, texto: strin
       if (i > 0) await new Promise((r) => setTimeout(r, deps.pausaEntreMensagensMs ?? 1200)) // parece conversa, não robô
       await deps.wa.enviarTexto(msg.from, parte)
     }
+    console.log(`[atendimento] respondi a +${msg.from} (${partes.length} mensagem${partes.length > 1 ? 's' : ''})`)
     deps.store.adicionarMensagem(msg.from, 'assistant', partes.join('\n\n'))
   } catch (err) {
     const detalhe = err instanceof Error ? err.message : String(err)
@@ -186,10 +187,17 @@ export async function tratarMensagem(deps: AtendimentoDeps, msg: MensagemRecebid
       console.log(`[atendimento] ignorei +${msg.from}: é número de aviso da equipe (NUMEROS_AVISOS), não cliente`)
       return
     }
-    if (IGNORAR.has(msg.tipo)) return
+    if (IGNORAR.has(msg.tipo)) {
+      console.log(`[atendimento] +${msg.from} mandou "${msg.tipo}": tipo que o bot não responde`)
+      return
+    }
 
     const ehTexto = msg.tipo === 'text'
-    if (ehTexto && !msg.texto?.trim()) return
+    if (ehTexto && !msg.texto?.trim()) {
+      console.log(`[atendimento] +${msg.from} mandou um texto vazio: ignorei`)
+      return
+    }
+    console.log(`[atendimento] recebi de +${msg.from}: ${ehTexto ? `texto de ${msg.texto!.trim().length} caracteres` : `"${msg.tipo}"`}`)
 
     const registro = ehTexto ? msg.texto!.trim().slice(0, MAX_ENTRADA) : `[${NOMES_TIPO[msg.tipo] ?? msg.tipo} enviado${msg.texto ? `: ${msg.texto.slice(0, 200)}` : ''}]`
     store.adicionarMensagem(msg.from, 'user', registro)
@@ -212,7 +220,10 @@ export async function tratarMensagem(deps: AtendimentoDeps, msg: MensagemRecebid
     wa.marcarLida(msg.wamid).catch(() => undefined)
 
     const limite = avaliarLimite(deps, msg.from)
-    if (limite === 'silenciar') return
+    if (limite === 'silenciar') {
+      console.log(`[atendimento] +${msg.from} passou do limite de ${cfg.limiteMsgsPorHora} mensagens por hora: não respondo`)
+      return
+    }
     if (limite === 'avisar') return await enviar(deps, msg, MSG_LIMITE)
 
     if (!ehTexto) {
