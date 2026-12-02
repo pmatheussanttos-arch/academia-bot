@@ -42,7 +42,7 @@ export interface HandlersBaileys {
 }
 
 /** Mensagens que chegam como "histórico" só valem se forem desta janela (sobras de uma reconexão): mais velhas são ignoradas. */
-export const JANELA_HISTORICO_S = 15 * 60
+export const JANELA_HISTORICO_S = 2 * 60 * 60
 
 /** Logger mínimo no formato que a Baileys espera; silencioso, exceto avisos e erros. */
 interface LoggerBaileys {
@@ -151,6 +151,7 @@ export class DriverBaileys implements ClienteWhatsapp {
     })
 
     sock.ev.on('messages.upsert', (ev) => {
+      let historicoIgnorado = 0
       for (const bruta of ev.messages) {
         const m = bruta as MensagemBaileys
         if (ev.type !== 'notify') {
@@ -158,11 +159,15 @@ export class DriverBaileys implements ClienteWhatsapp {
           // valem (o atendimento descarta repetidas); as antigas são histórico de verdade e não recebem resposta.
           const t = instanteDaMensagem(m)
           const recente = t !== undefined && Date.now() / 1000 - t <= JANELA_HISTORICO_S
-          if (m.key.fromMe || !recente) continue
+          if (m.key.fromMe || !recente) {
+            if (!m.key.fromMe && ehChatPrivado(m.key.remoteJid)) historicoIgnorado++
+            continue
+          }
           console.log(`[baileys] mensagem recente de +${numeroDeJid(m.key.remoteJid)} chegou como "${ev.type}" (depois de reconexão): vou atender`)
         }
         this.tratarInbound(m).catch((e) => console.error('[baileys] inbound:', e))
       }
+      if (historicoIgnorado > 0) console.log(`[baileys] ${historicoIgnorado} mensagem(ns) antiga(s) de cliente chegaram como "${ev.type}" e foram ignoradas (mais de 2 h)`)
     })
   }
 
