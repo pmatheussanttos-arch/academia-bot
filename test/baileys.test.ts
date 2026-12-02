@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { classificar, conteudoReal, ehChatPrivado, ehLid, interpretarConteudo, numeroDeJid, telefoneDaChave, type MensagemBaileys } from '../src/baileys-parse.js'
+import { classificar, conteudoReal, ehChatPrivado, ehLid, instanteDaMensagem, interpretarConteudo, numeroDeJid, telefoneDaChave, type MensagemBaileys } from '../src/baileys-parse.js'
 
 const PN = '5511999998888@s.whatsapp.net'
 
@@ -219,5 +219,26 @@ describe('devolver uma conversa ao bot com a palavra "retomar"', () => {
     assert.equal(classificar(msg({ message: { conversation: 'retomar' } }), semIds, undefined, PROPRIOS).acao, 'cliente', 'cliente não devolve nada')
     const eu = classificar(dele('retomar', '5511900000000@s.whatsapp.net'), semIds, undefined, PROPRIOS)
     assert.equal(eu.acao, 'comando', 'na conversa consigo mesmo continua sendo a pausa geral')
+  })
+})
+
+describe('mensagem que o WhatsApp entregou sem conseguir abrir', () => {
+  const vazia = (extra: Partial<MensagemBaileys>): MensagemBaileys => ({ key: { remoteJid: PN, fromMe: false, id: 'X1' }, message: null, pushName: 'Aluno', ...extra })
+
+  it('CIPHERTEXT vira "falha_entrega" (antes sumia sem aviso)', () => {
+    assert.deepEqual(classificar(vazia({ messageStubType: 2 }), new Set()), { acao: 'falha_entrega', numero: '5511999998888', jid: PN })
+    assert.equal(classificar(vazia({ messageStubParameters: ['Message absent from node'] }), new Set()).acao, 'falha_entrega')
+  })
+
+  it('mensagem vazia sem sinal de falha continua sendo ignorada, e a falha só vale para cliente', () => {
+    assert.equal(classificar(vazia({}), new Set()).acao, 'ignorar')
+    assert.notEqual(classificar(vazia({ messageStubType: 2, key: { remoteJid: PN, fromMe: true, id: 'X2' } }), new Set()).acao, 'falha_entrega')
+    assert.equal(classificar(vazia({ messageStubType: 2, key: { remoteJid: '120363@g.us', fromMe: false, id: 'X3' } }), new Set()).acao, 'ignorar')
+  })
+
+  it('lê a hora da mensagem, em número ou em número de 64 bits', () => {
+    assert.equal(instanteDaMensagem({ key: {}, messageTimestamp: 1_700_000_000 }), 1_700_000_000)
+    assert.equal(instanteDaMensagem({ key: {}, messageTimestamp: { toNumber: () => 1_700_000_001 } }), 1_700_000_001)
+    assert.equal(instanteDaMensagem({ key: {} }), undefined)
   })
 })

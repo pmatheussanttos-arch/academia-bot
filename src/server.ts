@@ -199,6 +199,14 @@ if (driver) {
       if (transferido) console.log(`[pausa] conversa de +${numero} marcada como "transferido": o bot volta após ${silencioHoras}h sem mensagem da equipe`)
       if (texto) store.adicionarMensagem(numero, 'assistant', texto)
     },
+    falhaEntrega: (numero) => {
+      if (ehNumeroDaEquipe(cfg, numero)) return
+      store.registrarEvento('falha_entrega', numero, 'WhatsApp não abriu a mensagem')
+      void deps.avisarErro(
+        `falha_entrega_${numero}`,
+        `⚠️ +${numero} mandou uma mensagem que o WhatsApp não conseguiu entregar ao assistente (falha de criptografia). O bot NÃO vai responder essa pessoa: respondam pelo celular da academia.`,
+      ).catch(() => {})
+    },
     liberar: (numero) => {
       if (ehNumeroDaEquipe(cfg, numero)) return
       const estava = store.liberarHandoff(numero)

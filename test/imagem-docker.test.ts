@@ -56,6 +56,19 @@ describe('/health mostra se a campanha chegou ao servidor', () => {
     assert.equal(await campanha(app('2026-10-20T15:00:00Z')), 'nenhuma')
   })
 
+  it('mostra há quanto tempo chegou a última mensagem de cliente e as falhas de entrega', async () => {
+    const base = criarDepsDeAgente([], { ADMIN_TOKEN: 'segredo-admin' })
+    const wa: ClienteWhatsapp = { async enviarTexto() {}, async marcarLida() {} }
+    const a = criarApp({ ...base.deps, wa, avisarErro: async () => {}, fila: new FilaPorChave(), iniciadoEm: Date.now() })
+    const ler = async () => (await (await a.request('/health')).json()) as { ultima_mensagem_cliente_min: number | null; falhas_de_entrega_24h: number }
+    assert.equal((await ler()).ultima_mensagem_cliente_min, null)
+    base.store.adicionarMensagem('5532999887766', 'user', 'oi', Date.now() - 90 * 60_000)
+    base.store.registrarEvento('falha_entrega', '5532999887766', 'x')
+    const r = await ler()
+    assert.equal(r.ultima_mensagem_cliente_min, 90)
+    assert.equal(r.falhas_de_entrega_24h, 1)
+  })
+
   it('sem o arquivo de campanha, aparece "nenhuma" (assim dá para ver o problema pelo /health)', async () => {
     const base = criarDepsDeAgente([], { ADMIN_TOKEN: 'segredo-admin', CAMPANHA_PATH: './nao-existe.md' })
     base.deps.agora = () => new Date('2026-11-10T15:00:00Z')

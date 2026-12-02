@@ -17,6 +17,21 @@ export interface MensagemBaileys {
   }
   message?: Record<string, unknown> | null
   pushName?: string | null
+  /** Segundos desde 1970 (a biblioteca às vezes manda como número de 64 bits). */
+  messageTimestamp?: number | { toNumber(): number } | null
+  /** 2 = CIPHERTEXT: o WhatsApp entregou a mensagem, mas a biblioteca não conseguiu abrir. */
+  messageStubType?: number | null
+  messageStubParameters?: string[] | null
+}
+
+/** Código do WhatsApp para "mensagem que não conseguiu ser aberta". */
+export const STUB_CIPHERTEXT = 2
+
+/** Segundos desde 1970 da mensagem, ou undefined. */
+export function instanteDaMensagem(m: MensagemBaileys): number | undefined {
+  const t = m.messageTimestamp
+  const n = typeof t === 'number' ? t : t && typeof t.toNumber === 'function' ? t.toNumber() : undefined
+  return n && Number.isFinite(n) ? n : undefined
 }
 
 /** Chats de pessoa: número comum (@s.whatsapp.net) ou identificador novo do WhatsApp (@lid). */
@@ -136,6 +151,7 @@ export type Classificacao =
   | { acao: 'comando'; comando: Comando; jid: string } // o celular da academia escreveu um comando na conversa consigo mesmo
   | { acao: 'liberar'; numero: string; jid: string } // a equipe escreveu "retomar" na conversa do cliente: devolve ao bot
   | { acao: 'cliente'; msg: MensagemRecebida; jid: string }
+  | { acao: 'falha_entrega'; numero: string; jid: string } // o cliente escreveu, mas o WhatsApp não conseguiu abrir a mensagem
 
 /**
  * Quem é o contato: o telefone, sempre que o descobrirmos, para o resto do bot (filtro de teste, histórico, avisos à
@@ -180,6 +196,9 @@ export function classificar(m: MensagemBaileys, idsDoBot: ReadonlySet<string>, t
   }
 
   const conteudo = interpretarConteudo(m.message)
+  if (!m.message && (m.messageStubType === STUB_CIPHERTEXT || (m.messageStubParameters ?? []).some((p) => /absent from node|no session|bad mac/i.test(p)))) {
+    return { acao: 'falha_entrega', numero: contato.numero, jid }
+  }
   if (['unknown', 'protocol', 'reaction'].includes(conteudo.tipo)) return { acao: 'ignorar' }
 
   return {

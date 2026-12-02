@@ -120,6 +120,13 @@ export function criarApp(deps: AppDeps): Hono {
       agenda_professores: acesso.estado().ligada,
       /** Fase da campanha com data hoje (ativa, semana_final, ultimo_dia, encerrada) ou "nenhuma": mostra se o campanha.md chegou ao servidor. */
       campanha: campanhaDoDia(carregarCampanha(cfg.campanhaPath), (deps.agora ?? (() => new Date()))(), deps.agenda.fuso)?.fase ?? 'nenhuma',
+      /** Há quantos minutos o bot recebeu a última mensagem de cliente (compare com o WhatsApp: se ficou muito parado, algo não está chegando). */
+      ultima_mensagem_cliente_min: (() => {
+        const t = store.ultimaMensagem('user')
+        return t === undefined ? null : Math.floor((Date.now() - t) / 60_000)
+      })(),
+      /** Mensagens que o WhatsApp entregou sem conseguir abrir, nas últimas 24 h. */
+      falhas_de_entrega_24h: store.contarEventos('falha_entrega', Date.now() - 86_400_000),
       /** Memória em MB (uso agora, objetos e o maior uso desde que ligou). A Render reinicia o bot acima do limite do plano. */
       memoria: lerMemoria(),
     })

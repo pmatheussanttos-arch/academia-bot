@@ -171,4 +171,10 @@ Quando a API da Anthropic recusa por falta de crédito (ou chave inválida), a e
 
 ---
 
+## 11. Mensagens que sumiam em silêncio (02/12/2026) — CORRIGIDO
+
+Alunos escreveram e o bot não respondeu; os logs de 08:20 mostravam "timed out waiting for message" (o WhatsApp entregou sem o bot conseguir abrir). Achado: o bot descartava mensagens sem nenhuma linha no log, em três casos: (1) mensagem que o WhatsApp não consegue abrir; (2) mensagem recente que chega como "histórico" logo depois de uma reconexão; (3) tipos sem suporte. Agora: (1) a equipe recebe "⚠️ +55… mandou uma mensagem que o WhatsApp não conseguiu entregar... respondam pelo celular" (1 vez a cada 10 min por pessoa); (2) mensagem de cliente com menos de 15 min que chega como histórico é atendida; (3) tudo que é descartado deixa uma linha no log. O /health mostra "ultima_mensagem_cliente_min" e "falhas_de_entrega_24h". Outras causas de silêncio que são normais: equipe respondeu pelo celular (bot cala 1 h), pausa ligada, limite de mensagens por hora.
+
+---
+
 (próximas alterações entram aqui embaixo)

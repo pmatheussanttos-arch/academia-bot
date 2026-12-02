@@ -7,7 +7,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   type WASocket,
 } from '@whiskeysockets/baileys'
-import { classificar, ehLid, numeroDeJid, telefoneDaChave, type MensagemBaileys } from './baileys-parse.js'
+import { classificar, ehChatPrivado, ehLid, instanteDaMensagem, interpretarConteudo, numeroDeJid, telefoneDaChave, type MensagemBaileys } from './baileys-parse.js'
 import { normalizarNumero } from './config.js'
 import type { Comando } from './pausa.js'
 import type { ClienteWhatsapp, MensagemRecebida } from './whatsapp.js'
@@ -37,7 +37,12 @@ export interface HandlersBaileys {
   liberar: (numero: string) => void
   /** O celular da academia escreveu um comando (pausar, retomar...) na conversa consigo mesmo. `responder` escreve lá. */
   comando: (comando: Comando, responder: (texto: string) => Promise<void>) => void
+  /** O cliente escreveu, mas o WhatsApp não conseguiu entregar o conteúdo ao bot: a equipe precisa responder pelo celular. */
+  falhaEntrega?: (numero: string) => void
 }
+
+/** Mensagens que chegam como "histórico" só valem se forem desta janela (sobras de uma reconexão): mais velhas são ignoradas. */
+export const JANELA_HISTORICO_S = 15 * 60
 
 /** Logger mínimo no formato que a Baileys espera; silencioso, exceto avisos e erros. */
 interface LoggerBaileys {
@@ -146,8 +151,18 @@ export class DriverBaileys implements ClienteWhatsapp {
     })
 
     sock.ev.on('messages.upsert', (ev) => {
-      if (ev.type !== 'notify') return // 'append' = sincronização de histórico, não mensagens novas
-      for (const m of ev.messages) this.tratarInbound(m as MensagemBaileys).catch((e) => console.error('[baileys] inbound:', e))
+      for (const bruta of ev.messages) {
+        const m = bruta as MensagemBaileys
+        if (ev.type !== 'notify') {
+          // 'append' = histórico sincronizado, ou mensagens que chegaram durante uma reconexão. As recentes de cliente
+          // valem (o atendimento descarta repetidas); as antigas são histórico de verdade e não recebem resposta.
+          const t = instanteDaMensagem(m)
+          const recente = t !== undefined && Date.now() / 1000 - t <= JANELA_HISTORICO_S
+          if (m.key.fromMe || !recente) continue
+          console.log(`[baileys] mensagem recente de +${numeroDeJid(m.key.remoteJid)} chegou como "${ev.type}" (depois de reconexão): vou atender`)
+        }
+        this.tratarInbound(m).catch((e) => console.error('[baileys] inbound:', e))
+      }
     })
   }
 
@@ -203,7 +218,20 @@ export class DriverBaileys implements ClienteWhatsapp {
   private async tratarInbound(m: MensagemBaileys): Promise<void> {
     const telefone = ehLid(m.key.remoteJid) ? await this.descobrirTelefone(m.key) : undefined
     const c = classificar(m, this.idsDoBot, telefone, this.identificadoresProprios())
-    if (c.acao === 'ignorar' || c.acao === 'eco') return
+    if (c.acao === 'ignorar' || c.acao === 'eco') {
+      if (c.acao === 'ignorar' && !m.key.fromMe && ehChatPrivado(m.key.remoteJid)) {
+        // Sempre deixa rastro: antes, mensagem descartada sumia sem nenhuma linha no log.
+        const tipo = interpretarConteudo(m.message).tipo
+        console.log(`[baileys] mensagem de +${numeroDeJid(m.key.remoteJid)} não foi atendida: tipo "${tipo}"`)
+      }
+      return
+    }
+
+    if (c.acao === 'falha_entrega') {
+      console.error(`[baileys] mensagem de +${c.numero} NÃO pôde ser aberta (falha de criptografia do WhatsApp): o bot não vai ver esse texto`)
+      this.handlers?.falhaEntrega?.(c.numero)
+      return
+    }
 
     if (c.acao === 'humano') {
       // A equipe respondeu pelo celular: o bot sai da conversa.
