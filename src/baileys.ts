@@ -86,6 +86,10 @@ export class DriverBaileys implements ClienteWhatsapp {
   private readonly chavePorWamid = new Map<string, MensagemBaileys['key']>()
   private encerrando = false
   private tentativaReconexao = 0
+  /** Mensagens que chegaram sem conteúdo (a biblioteca pede o texto ao celular): wamid -> espera pelo conteúdo. */
+  private readonly semConteudo = new Map<string, NodeJS.Timeout>()
+  /** Quanto esperar o celular mandar o conteúdo antes de avisar a equipe (ajustável nos testes). */
+  esperaConteudoMs = 2 * 60_000
 
   constructor(
     private readonly opts: { dataDir: string; onEstado?: (e: EstadoWhatsapp) => void },
@@ -233,8 +237,20 @@ export class DriverBaileys implements ClienteWhatsapp {
     }
 
     if (c.acao === 'falha_entrega') {
-      console.error(`[baileys] mensagem de +${c.numero} NÃO pôde ser aberta (falha de criptografia do WhatsApp): o bot não vai ver esse texto`)
-      this.handlers?.falhaEntrega?.(c.numero)
+      // Anúncios (e falhas de criptografia) chegam sem o texto: a biblioteca pede o conteúdo ao celular da academia e
+      // entrega depois, como mensagem normal. Só avisa a equipe se o conteúdo NÃO chegar a tempo.
+      const id = m.key.id ?? ''
+      const detalhe = (m.messageStubParameters ?? []).join(' ').slice(0, 80)
+      console.error(`[baileys] mensagem de +${c.numero} chegou SEM conteúdo (${detalhe || 'sem detalhe'}): peço o texto ao celular e espero ${Math.round(this.esperaConteudoMs / 1000)}s`)
+      if (id && !this.semConteudo.has(id)) {
+        const t = setTimeout(() => {
+          this.semConteudo.delete(id)
+          console.error(`[baileys] o texto da mensagem de +${c.numero} NÃO chegou: o bot não vai responder essa pessoa`)
+          this.handlers?.falhaEntrega?.(c.numero)
+        }, this.esperaConteudoMs)
+        t.unref()
+        this.semConteudo.set(id, t)
+      }
       return
     }
 
@@ -255,6 +271,12 @@ export class DriverBaileys implements ClienteWhatsapp {
     }
 
     // Mensagem de cliente.
+    const esperando = this.semConteudo.get(c.msg.wamid)
+    if (esperando) {
+      clearTimeout(esperando)
+      this.semConteudo.delete(c.msg.wamid)
+      console.log(`[baileys] o texto da mensagem de +${c.msg.from} chegou depois (o celular respondeu)`)
+    }
     this.jidPorNumero.set(c.msg.from, c.jid)
     if (c.msg.wamid) {
       this.chavePorWamid.set(c.msg.wamid, m.key)
