@@ -113,11 +113,11 @@ export function criarNotificador(cfg: Config, canais: CanaisAviso = {}): Notific
 }
 
 /** Evita repetir o mesmo alerta técnico (ex.: token expirado) a cada mensagem. */
-export function limitarAvisos(notificar: Notificador, intervaloMs = 10 * 60_000) {
+export function limitarAvisos(notificar: Notificador, intervaloMs = 10 * 60_000, intervalosPorChave: Record<string, number> = { ia_credito: 3 * 3_600_000, ia_chave: 3 * 3_600_000 }) {
   const ultimo = new Map<string, number>()
   return async (chave: string, texto: string): Promise<void> => {
     const agora = Date.now()
-    if (agora - (ultimo.get(chave) ?? 0) < intervaloMs) return
+    if (agora - (ultimo.get(chave) ?? 0) < (intervalosPorChave[chave] ?? intervaloMs)) return
     ultimo.set(chave, agora)
     await notificar(texto)
   }

@@ -1,6 +1,7 @@
 import { ehNumeroDaEquipe, remetentePermitido } from './config.js'
 import { EVENTO_ANUNCIO, ehTextoDeAnuncio } from './anuncio.js'
 import { anotar, encaminharParaHumano, msgErroTecnico, responder, type AgenteDeps } from './agent.js'
+import { avisoDoProblema, CHAVES_AVISO_IA, problemaDaIa } from './erro-ia.js'
 import { carregarMensagens, renderizar } from './mensagens.js'
 import { EVENTO_CADASTRO_PEDIDO, precisaPedirCadastro, textoCadastroPosPagamento } from './pagamento-primeiro.js'
 import { formatarWhatsapp, linkRecepcao } from './recepcao.js'
@@ -253,6 +254,8 @@ export async function tratarMensagem(deps: AtendimentoDeps, msg: MensagemRecebid
     } catch (err) {
       console.error(`[atendimento] erro ao gerar resposta para ${msg.from}:`, err instanceof Error ? err.message : err)
       await encaminharParaHumano(deps, msg.from, msg.nome, 'Erro técnico do assistente: o cliente ficou sem resposta automática.')
+      const problema = problemaDaIa(err)
+      if (problema) await deps.avisarErro(CHAVES_AVISO_IA[problema], avisoDoProblema(problema)).catch(() => {})
       resposta = msgErroTecnico(cfg)
     }
     const anteriores = store.historico(msg.from, 12).filter((m) => m.papel === 'assistant').map((m) => m.conteudo)

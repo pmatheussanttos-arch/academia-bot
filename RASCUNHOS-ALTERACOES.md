@@ -165,4 +165,10 @@ Modelo do Matheus (conversa de 17/11): entender a pessoa com perguntas-chave e c
 
 ---
 
+## 10. Aviso de falta de crédito da IA (02/12/2026) — APLICADA
+
+Quando a API da Anthropic recusa por falta de crédito (ou chave inválida), a equipe recebe no WhatsApp "🚨 O assistente PAROU de responder: acabou o crédito da IA... recarregue em console.anthropic.com → Billing". O aviso sai uma vez a cada 3 horas. O cliente continua sendo passado para a equipe, como antes. O bot não sabe o saldo real: ele só descobre quando a IA recusa.
+
+---
+
 (próximas alterações entram aqui embaixo)
