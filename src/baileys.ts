@@ -86,6 +86,18 @@ export class DriverBaileys implements ClienteWhatsapp {
   private readonly chavePorWamid = new Map<string, MensagemBaileys['key']>()
   private encerrando = false
   private tentativaReconexao = 0
+  /** Garante uma única conexão em andamento por vez (evita empilhar sockets em reconexões rápidas). */
+  private conectando = false
+  /** Muda a cada (re)conexão: eventos de um socket já descartado que ainda dispare são ignorados. */
+  private geracao = 0
+  /** Timer da reconexão agendada, para poder cancelar antes de abrir outra. */
+  private reconexaoTimer?: NodeJS.Timeout
+  /** Vigia que detecta conexão "zumbi" (status "conectado", mas morta) e força a reconexão. */
+  private vigiaTimer?: NodeJS.Timeout
+  /** De quanto em quanto tempo o vigia testa se a conexão está viva de verdade (ajustável nos testes). */
+  vigiaIntervaloMs = 3 * 60_000
+  /** Quanto o vigia espera a resposta do teste antes de considerar a conexão morta. */
+  vigiaTimeoutMs = 20_000
   /** Mensagens que chegaram sem conteúdo (a biblioteca pede o texto ao celular): wamid -> espera pelo conteúdo. */
   private readonly semConteudo = new Map<string, NodeJS.Timeout>()
   /** Quanto esperar o celular mandar o conteúdo antes de avisar a equipe (ajustável nos testes). */
@@ -117,10 +129,25 @@ export class DriverBaileys implements ClienteWhatsapp {
 
   async iniciar(handlers: HandlersBaileys): Promise<void> {
     this.handlers = handlers
+    this.iniciarVigia()
     await this.conectar()
   }
 
   private async conectar(): Promise<void> {
+    if (this.encerrando || this.conectando) return // evita empilhar sockets em reconexões rápidas
+    this.conectando = true
+    try {
+      this.cancelarReconexao()
+      const geracao = ++this.geracao
+      await this.descartarSocket()
+      await this.montarSocket(geracao)
+    } finally {
+      this.conectando = false
+    }
+  }
+
+  /** Abre um socket novo e liga os eventos. `geracao` marca este socket: eventos de sockets antigos são ignorados. */
+  private async montarSocket(geracao: number): Promise<void> {
     const { state, saveCreds } = await useMultiFileAuthState(this.authDir)
 
     let version: [number, number, number] | undefined
@@ -144,6 +171,7 @@ export class DriverBaileys implements ClienteWhatsapp {
     sock.ev.on('creds.update', saveCreds)
 
     sock.ev.on('connection.update', (u) => {
+      if (geracao !== this.geracao) return // evento de um socket já descartado
       if (u.qr) this.mudarEstado({ status: 'aguardando_qr', qr: u.qr, detalhe: 'Escaneie o QR code no WhatsApp.' })
       if (u.connection === 'open') {
         this.tentativaReconexao = 0
@@ -155,6 +183,7 @@ export class DriverBaileys implements ClienteWhatsapp {
     })
 
     sock.ev.on('messages.upsert', (ev) => {
+      if (geracao !== this.geracao) return // evento de um socket já descartado
       let historicoIgnorado = 0
       for (const bruta of ev.messages) {
         const m = bruta as MensagemBaileys
@@ -182,18 +211,117 @@ export class DriverBaileys implements ClienteWhatsapp {
     if (codigo === DisconnectReason.loggedOut) {
       // A sessão foi desconectada no celular (ou o número foi deslogado): apaga e pede novo QR.
       console.error('[baileys] sessão encerrada no WhatsApp; será preciso escanear o QR de novo')
+      this.cancelarReconexao()
+      await this.descartarSocket()
       await rm(this.authDir, { recursive: true, force: true }).catch(() => {})
       this.mudarEstado({ status: 'aguardando_qr', numero: undefined, detalhe: 'Desconectado no WhatsApp. Escaneie o QR de novo.' })
-      return this.conectar()
+      this.conectar().catch((e) => {
+        console.error('[baileys] falha ao reconectar após logout:', e)
+        this.agendarReconexao()
+      })
+      return
     }
 
+    console.error(`[baileys] conexão caiu (código ${codigo ?? '?'})`)
+    this.agendarReconexao()
+  }
+
+  /** Cancela uma reconexão agendada, se houver. */
+  private cancelarReconexao(): void {
+    if (this.reconexaoTimer) {
+      clearTimeout(this.reconexaoTimer)
+      this.reconexaoTimer = undefined
+    }
+  }
+
+  /** Agenda uma reconexão com espera crescente (até 30s). Se a tentativa falhar, reagenda sozinha. */
+  private agendarReconexao(): void {
+    if (this.encerrando) return
+    this.cancelarReconexao()
     this.tentativaReconexao++
     const espera = Math.min(30_000, 2 ** this.tentativaReconexao * 1000)
     this.mudarEstado({ status: 'desconectado', detalhe: `Reconectando em ${Math.round(espera / 1000)}s…` })
-    console.error(`[baileys] conexão caiu (código ${codigo ?? '?'}); reconectando em ${espera}ms`)
-    setTimeout(() => {
-      if (!this.encerrando) this.conectar().catch((e) => console.error('[baileys] falha ao reconectar:', e))
-    }, espera).unref()
+    console.error(`[baileys] reconectando em ${espera}ms (tentativa ${this.tentativaReconexao})`)
+    this.reconexaoTimer = setTimeout(() => {
+      this.reconexaoTimer = undefined
+      this.conectar().catch((e) => {
+        console.error('[baileys] falha ao reconectar:', e)
+        this.agendarReconexao()
+      })
+    }, espera)
+    this.reconexaoTimer.unref()
+  }
+
+  /** Encerra o socket atual e solta seus eventos, para não deixar dois sockets vivos ao reconectar. */
+  private async descartarSocket(): Promise<void> {
+    const velho = this.sock
+    this.sock = undefined
+    if (!velho) return
+    try {
+      velho.ev.removeAllListeners('connection.update')
+      velho.ev.removeAllListeners('messages.upsert')
+      velho.ev.removeAllListeners('creds.update')
+    } catch {
+      // alguns builds da lib não expõem removeAllListeners; a checagem de geração já isola os eventos
+    }
+    try {
+      velho.end(undefined)
+    } catch {
+      // socket já encerrado
+    }
+  }
+
+  /** Liga o vigia que testa, de tempos em tempos, se a conexão marcada como "conectado" está mesmo viva. */
+  private iniciarVigia(): void {
+    if (this.vigiaTimer) return
+    this.vigiaTimer = setInterval(() => void this.verificarConexao(), this.vigiaIntervaloMs)
+    this.vigiaTimer.unref()
+  }
+
+  /**
+   * O problema clássico da Baileys: a conexão morre em silêncio (sem evento de "fechou") e o status fica preso em
+   * "conectado", mas nenhuma mensagem é mais recebida nem respondida. Aqui fazemos um teste de ida-e-volta real com o
+   * servidor do WhatsApp; se ele não responder a tempo, tratamos a conexão como morta e forçamos uma reconexão limpa.
+   * O teste também mantém a conexão "aquecida", o que ajuda a evitar a queda silenciosa durante a madrugada ociosa.
+   */
+  private async verificarConexao(): Promise<void> {
+    if (this.encerrando || this.conectando) return
+    const sock = this.sock
+    if (!sock || this.estadoAtual.status !== 'conectado') return
+    const geracao = this.geracao
+    const numero = this.estadoAtual.numero
+    try {
+      // onWhatsApp é uma consulta real ao servidor (ida e volta); se a conexão estiver morta, ela nunca responde e o
+      // timeout dispara. Sem número ainda, cai no envio de presença (menos conclusivo, mas serve de sinal de vida).
+      const prova = numero ? sock.onWhatsApp(numero).then(() => undefined) : sock.sendPresenceUpdate('available')
+      await this.comTimeout(prova, this.vigiaTimeoutMs)
+    } catch (e) {
+      if (this.encerrando || geracao !== this.geracao) return // já trocou de socket nesse meio-tempo
+      console.error('[baileys] a conexão parece morta (sem resposta ao teste do vigia); forçando reconexão:', e instanceof Error ? e.message : e)
+      this.mudarEstado({ status: 'desconectado', detalhe: 'Conexão travada; reconectando…' })
+      this.conectar().catch((err) => {
+        console.error('[baileys] falha ao reconectar após o vigia:', err)
+        this.agendarReconexao()
+      })
+    }
+  }
+
+  /** Resolve/rejeita `p`, mas rejeita com erro de tempo se passar de `ms`. */
+  private comTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`sem resposta em ${Math.round(ms / 1000)}s`)), ms)
+      t.unref()
+      p.then(
+        (v) => {
+          clearTimeout(t)
+          resolve(v)
+        },
+        (e) => {
+          clearTimeout(t)
+          reject(e)
+        },
+      )
+    })
   }
 
   /**
@@ -324,6 +452,11 @@ export class DriverBaileys implements ClienteWhatsapp {
 
   async encerrar(): Promise<void> {
     this.encerrando = true
+    this.cancelarReconexao()
+    if (this.vigiaTimer) {
+      clearInterval(this.vigiaTimer)
+      this.vigiaTimer = undefined
+    }
     try {
       this.sock?.end(undefined)
     } catch {
