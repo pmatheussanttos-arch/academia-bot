@@ -55,14 +55,20 @@ interface LoggerBaileys {
   error(obj: unknown, msg?: string): void
 }
 
+/** O motivo do erro que a biblioteca anexa ao aviso (sem ele, o log só diz "error in handling message"). */
+function motivo(o: unknown): string {
+  const e = (o as { err?: unknown; error?: unknown })?.err ?? (o as { error?: unknown })?.error
+  return e instanceof Error ? ` (${e.message.slice(0, 160)})` : ''
+}
+
 const logSilencioso: LoggerBaileys = {
   level: 'silent',
   child: () => logSilencioso,
   trace: () => {},
   debug: () => {},
   info: () => {},
-  warn: (o: unknown, m?: string) => console.error('[baileys]', m ?? o),
-  error: (o: unknown, m?: string) => console.error('[baileys]', m ?? o),
+  warn: (o: unknown, m?: string) => console.error('[baileys]', m ? m + motivo(o) : o),
+  error: (o: unknown, m?: string) => console.error('[baileys]', m ? m + motivo(o) : o),
 }
 
 const LIMITE_IDS = 400
