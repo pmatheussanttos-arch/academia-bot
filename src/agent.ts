@@ -97,6 +97,28 @@ export function textoValores(cfg: Config): string {
   }
 }
 
+/** Mensagem com o link do aplicativo Next Fit. Reserva, caso o mensagens.md falhe. */
+export const APP_RESERVA = `Baixe agora o nosso app Next Fit e tenha mais praticidade na palma da sua mão! 🏋️💪
+
+Com nosso app você pode:
+- Fazer check-in nas aulas e garantir sua vaga;
+- Acessar e interagir com sua ficha de treino;
+- Acompanhar seu progresso pelas avaliações físicas;
+- Visualizar e interagir com nossas notícias;
+- Efetuar pagamentos e renovar seu plano.
+
+E não para por aí, baixe já!👇
+https://nextfit.com.br/appaluno`
+
+/** Texto do link do app: o da seção "link-app" do mensagens.md (editável pelo dono), ou o de reserva. */
+export function textoApp(cfg: Config): string {
+  try {
+    return carregarMensagens(cfg.mensagensPath)['link-app']?.trim() || APP_RESERVA
+  } catch {
+    return APP_RESERVA // mensagens.md ilegível: o cliente não pode ficar sem o link
+  }
+}
+
 /** Mensagem fixa para o cliente quando a conversa precisa de uma pessoa. */
 export function msgHandoff(cfg: Config, motivo: string): string {
   const link = linkHandoff(cfg, motivo)
@@ -179,6 +201,13 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
       required: ['motivo', 'valor'],
       additionalProperties: false,
     },
+  },
+  {
+    name: 'enviar_link_app',
+    description:
+      'Devolve a mensagem oficial com o link para baixar o aplicativo Next Fit (check-in nas aulas, ficha de treino, avaliações, notícias e pagamentos). Use quando um ALUNO pedir o aplicativo, o app, o link do app, ou o cadastro/acesso/login no aplicativo. Não use para quem está fechando uma matrícula nova (cadastro de plano: use registrar_matricula). Envie exatamente o que ela devolver.',
+    strict: true,
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'alterar_avaliacao',
@@ -374,6 +403,13 @@ async function executarFerramenta(
     return resultado(
       bloco,
       `${motivo === 'matricula_nova' ? 'Matrícula nova: NÃO peça cadastro agora. Quando o comprovante chegar, o sistema pede o nome completo, a idade e o CPF sozinho.\n\n' : ''}Envie ao cliente EXATAMENTE a mensagem entre as linhas "---" (pode pôr uma frase curta antes, como "Claro!"). Não diga que o pagamento foi recebido.\n---\n${textoPix(deps.cfg.mensagensPath, campo(entrada.valor, 20))}\n---`,
+    )
+  }
+
+  if (bloco.name === 'enviar_link_app') {
+    return resultado(
+      bloco,
+      `Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar nenhuma palavra nem o link e sem acrescentar texto antes ou depois. Não faça outra pergunta.\n---\n${textoApp(deps.cfg)}\n---`,
     )
   }
 
