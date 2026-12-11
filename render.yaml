@@ -39,6 +39,11 @@ services:
         sync: false
       - key: ADMIN_TOKEN
         sync: false
+      # Mensagens automáticas do sistema da academia (GarageFit). Sem a chave, ficam desligadas.
+      - key: GARAGEFIT_URL
+        value: https://garagefit-sistema.fly.dev
+      - key: GARAGEFIT_BOT_TOKEN
+        sync: false
       # Nomes dos professores para a página /agenda (ex.: "Ana, Bia"). Vazio = página desligada.
       - key: AGENDA_PROFESSORES
         sync: false

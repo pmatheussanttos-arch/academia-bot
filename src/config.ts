@@ -51,6 +51,8 @@ export interface Config {
    */
   numerosAvisos: string[]
   adminToken?: string
+  /** Sistema da academia (GarageFit): de lá vêm as mensagens automáticas. Só no modo QR. */
+  sistema?: { url: string; token: string }
   /** Minutos que o WhatsApp pode ficar fora do ar antes de a página de status virar alarme. */
   toleranciaQuedaMin: number
   /** Gasto mensal da IA (em reais) a partir do qual a equipe é avisada. 0 desliga o aviso. */
@@ -135,6 +137,10 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     numerosPermitidos: lista(env.NUMEROS_PERMITIDOS),
     numerosAvisos,
     adminToken: env.ADMIN_TOKEN?.trim() || undefined,
+    sistema:
+      modoWhatsapp === 'qr' && env.GARAGEFIT_URL?.trim() && env.GARAGEFIT_BOT_TOKEN?.trim()
+        ? { url: env.GARAGEFIT_URL.trim().replace(/\/+$/, ''), token: env.GARAGEFIT_BOT_TOKEN.trim() }
+        : undefined,
     toleranciaQuedaMin: numero(env.STATUS_TOLERANCIA_MIN, TOLERANCIA_PADRAO_MIN),
     gastoLimiteMensalReais: env.GASTO_LIMITE_MENSAL?.trim() === '0' ? 0 : numero(env.GASTO_LIMITE_MENSAL, 50),
     dolarEmReais: numero(env.DOLAR_EM_REAIS, 5.5),

@@ -451,6 +451,18 @@ export class DriverBaileys implements ClienteWhatsapp {
     if (enviado?.key?.id) this.lembrarId(this.idsDoBot, enviado.key.id)
   }
 
+  /**
+   * Mensagem automática do sistema para um aluno. Confere antes se o número tem WhatsApp (mandar para número sem
+   * WhatsApp é um dos sinais que o WhatsApp usa para bloquear) e usa o endereço que ele devolver.
+   */
+  async enviarAutomatica(numero: string, texto: string): Promise<void> {
+    if (!this.sock || this.estadoAtual.status !== 'conectado') throw new Error('WhatsApp da academia desconectado')
+    const achado = (await this.sock.onWhatsApp(numero))?.[0]
+    if (!achado?.exists) throw new Error('o número não tem WhatsApp')
+    const enviado = await this.sock.sendMessage(achado.jid, { text: texto })
+    if (enviado?.key?.id) this.lembrarId(this.idsDoBot, enviado.key.id)
+  }
+
   async marcarLida(wamid: string): Promise<void> {
     const chave = this.chavePorWamid.get(wamid)
     if (this.sock && chave) await this.sock.readMessages([chave])

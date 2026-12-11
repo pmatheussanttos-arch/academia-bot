@@ -14,6 +14,7 @@ import { carregarConfig, ehNumeroDaEquipe, exigirWhatsapp } from './config.js'
 import { respostaComando } from './pausa.js'
 import { FilaPorChave } from './fila.js'
 import { criarNotificador, limitarAvisos } from './notify.js'
+import { EnviosDoSistema, iniciarEnvios, pediuPararAvisos } from './sistema.js'
 import { carregarInstrucoes, instrucoesIncompletas } from './prompt.js'
 import { Store } from './store.js'
 import { criarClienteWhatsapp, type ClienteWhatsapp } from './whatsapp.js'
@@ -183,12 +184,40 @@ const app = criarApp(deps)
   setInterval(() => void acompanhamento.tick(), 60_000).unref()
 }
 
+// Mensagens automáticas do sistema da academia (vencimento, atraso, aniversário, recuperação). Só no QR.
+let envios: EnviosDoSistema | undefined
+if (driver && cfg.sistema) {
+  if (cfg.numerosPermitidos.length > 0) {
+    console.log('⚠️  Modo de teste (NUMEROS_PERMITIDOS): as mensagens do sistema ficam DESLIGADAS para não gastar a fila de alunos reais.')
+  } else {
+    envios = new EnviosDoSistema({
+      url: cfg.sistema.url,
+      token: cfg.sistema.token,
+      store,
+      enviar: (numero, texto) => driver.enviarAutomatica(numero, texto),
+      conectado: () => driver.estado().status === 'conectado',
+    })
+    iniciarEnvios(envios)
+    console.log(`📨 Mensagens do sistema LIGADAS (${cfg.sistema.url}). O limite e o horário são aplicados pelo sistema.`)
+  }
+} else if (driver) {
+  console.log('ℹ️  Mensagens do sistema desligadas (faltam GARAGEFIT_URL e GARAGEFIT_BOT_TOKEN).')
+}
+
 if (driver) {
   // Cada mensagem humana renova a janela: o bot só volta depois de `silencioHoras` sem nenhuma interação da equipe.
   const silencioHoras = cfg.handoffHoras > 0 ? cfg.handoffHoras : 1
   await driver.iniciar({
     dispatch: (msg) => {
       if (!store.marcarProcessada(msg.wamid)) return // o WhatsApp reenviou algo já tratado
+      // PARAR: o aluno não quer mais aviso automático. O sistema grava, e a IA nem entra na conversa.
+      if (envios && !ehNumeroDaEquipe(cfg, msg.from, msg.lid) && pediuPararAvisos(msg.texto)) {
+        void (async () => {
+          await envios.parar(msg.from)
+          await wa.enviarTexto(msg.from, 'Tudo certo! Não vamos mais enviar avisos automáticos para este número. Se precisar de algo, é só chamar aqui.').catch(() => {})
+        })()
+        return
+      }
       void fila.executar(msg.from, () => tratarMensagem(deps, msg))
     },
     humano: (numero, texto, transferido) => {
