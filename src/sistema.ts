@@ -28,8 +28,23 @@ export interface SistemaDeps {
   conectado: () => boolean
   /** Só para testes. */
   fetch?: typeof fetch
+  esperar?: (ms: number) => Promise<void>
   aleatorio?: () => number
   log?: (linha: string) => void
+}
+
+/** Dados da matrícula enviados ao sistema. */
+export interface PedidoParaSistema {
+  ref: string
+  nome: string
+  telefone: string
+  email: string
+  nascimento: string
+  cpf: string
+  plano: string
+  pagamento: string
+  jaPagou: boolean
+  observacao: string
 }
 
 const TELEFONE = /^55\d{10,11}$/
@@ -104,6 +119,25 @@ export class EnviosDoSistema {
       // O sistema marca como falha sozinho se não receber o resultado em 10 min, e nunca entrega de novo.
       this.log(`enviei, mas não consegui avisar o sistema: ${err instanceof Error ? err.message : err}`)
     }
+  }
+
+  /**
+   * Matrícula fechada na conversa: o sistema cria o aluno (sem plano e sem acesso à catraca) e deixa um pedido para a
+   * recepção conferir o pagamento. Tenta 3 vezes; se não der, a equipe ainda recebe o aviso do bot e a lista do painel.
+   */
+  async cadastrar(p: PedidoParaSistema): Promise<boolean> {
+    const esperas = [0, 2_000, 8_000]
+    for (const ms of esperas) {
+      if (ms) await (this.d.esperar ?? ((t) => new Promise<void>((r) => setTimeout(r, t))))(ms)
+      try {
+        const r = await this.chamar<{ aluno?: string }>('/api/bot/cadastro', { method: 'POST', body: JSON.stringify(p) })
+        this.log(`cadastro enviado ao sistema (aluno ${r?.aluno ?? '?'})`)
+        return true
+      } catch (err) {
+        this.log(`cadastro no sistema falhou: ${err instanceof Error ? err.message : err}`)
+      }
+    }
+    return false
   }
 
   /** O cliente escreveu PARAR: o sistema nunca mais manda aviso automático para esse telefone. */

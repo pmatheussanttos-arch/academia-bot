@@ -12,6 +12,7 @@ import { carregarInstrucoes, limparNome, montarSistema, situacaoDaConversa } fro
 import { formatarWhatsapp, linkRecepcao } from './recepcao.js'
 import type { Notificador } from './notify.js'
 import type { Store, UsoIa } from './store.js'
+import type { PedidoParaSistema } from './sistema.js'
 
 /** Só o que usamos do SDK, para os testes poderem trocar por um falso. */
 export interface ClienteClaude {
@@ -31,6 +32,8 @@ export interface AgenteDeps {
   aoUsarFerramenta?: (linha: string) => void
   /** Onde anotar o consumo da IA de cada chamada. Padrão: o banco desta conversa (a sala de teste aponta para o banco real). */
   registrarUso?: (u: UsoIa) => void
+  /** Sistema da academia: cria o aluno e o pedido de matrícula. Ausente nos testes e na sala de teste. */
+  sistema?: { cadastrar(p: PedidoParaSistema): Promise<boolean> }
 }
 
 export const MSG_HANDOFF_PADRAO = 'Ok, vou te transferir para um atendente. Aguarde um instante, que já vai te responder! 😊'
@@ -479,6 +482,23 @@ async function executarFerramenta(
     anotar(() => deps.store.registrarEvento('matricula', chat, v.dados.plano, agora.getTime()))
     const jaPagou = entrada.ja_pagou === true
     await deps.notificar(avisoDeMatricula(v.dados, chat, jaPagou))
+    // Cria o aluno no sistema (sem plano e sem catraca). Em segundo plano: a resposta ao cliente não espera.
+    if (deps.sistema) {
+      void deps.sistema
+        .cadastrar({
+          ref: `${chat}:${agora.getTime()}`,
+          nome: v.dados.nome,
+          telefone: v.dados.telefone,
+          email: v.dados.email,
+          nascimento: v.dados.nascimento,
+          cpf: v.dados.cpf,
+          plano: v.dados.plano,
+          pagamento: v.dados.pagamento,
+          jaPagou,
+          observacao: v.dados.observacao,
+        })
+        .catch(() => {})
+    }
     console.log(`[matrícula] ${v.dados.nome} | ${v.dados.plano} | ${v.dados.pagamento}`)
 
     const primeiroNome = v.dados.nome.split(' ')[0]!

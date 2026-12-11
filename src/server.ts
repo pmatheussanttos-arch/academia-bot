@@ -14,7 +14,7 @@ import { carregarConfig, ehNumeroDaEquipe, exigirWhatsapp } from './config.js'
 import { respostaComando } from './pausa.js'
 import { FilaPorChave } from './fila.js'
 import { criarNotificador, limitarAvisos } from './notify.js'
-import { EnviosDoSistema, iniciarEnvios, pediuPararAvisos } from './sistema.js'
+import { EnviosDoSistema, iniciarEnvios, pediuPararAvisos, type PedidoParaSistema } from './sistema.js'
 import { carregarInstrucoes, instrucoesIncompletas } from './prompt.js'
 import { Store } from './store.js'
 import { criarClienteWhatsapp, type ClienteWhatsapp } from './whatsapp.js'
@@ -138,6 +138,9 @@ const fila = new FilaPorChave()
 // O cliente de WhatsApp depende do modo. No QR, é o driver Baileys (que também é a fonte das mensagens).
 const wa: ClienteWhatsapp = driver ?? criarClienteWhatsapp(whatsappCfg!)
 
+// Preenchido mais abaixo, se as mensagens do sistema estiverem ligadas (o cadastro de matrícula usa o mesmo cliente).
+let envios: EnviosDoSistema | undefined
+
 const deps = {
   cfg,
   store,
@@ -150,6 +153,7 @@ const deps = {
   whatsappCfg,
   whatsappEstado: driver ? () => driver.estado() : undefined,
   iniciadoEm: Date.now(),
+  sistema: { cadastrar: async (p: PedidoParaSistema) => (await envios?.cadastrar(p)) ?? false },
   // Junta mensagens seguidas do mesmo cliente numa resposta só (ver tratarMensagem).
   esperaAgruparMs: 3000,
   maisMensagensNaFila: (chat: string) => fila.naFila(chat) > 1,
@@ -185,7 +189,6 @@ const app = criarApp(deps)
 }
 
 // Mensagens automáticas do sistema da academia (vencimento, atraso, aniversário, recuperação). Só no QR.
-let envios: EnviosDoSistema | undefined
 if (driver && cfg.sistema) {
   if (cfg.numerosPermitidos.length > 0) {
     console.log('⚠️  Modo de teste (NUMEROS_PERMITIDOS): as mensagens do sistema ficam DESLIGADAS para não gastar a fila de alunos reais.')

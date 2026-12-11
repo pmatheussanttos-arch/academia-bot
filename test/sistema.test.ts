@@ -114,3 +114,58 @@ describe('pedido para parar os avisos', () => {
     }
   })
 })
+
+describe('cadastro da matrícula no sistema', () => {
+  const PEDIDO = {
+    ref: '5511977776666:1',
+    nome: 'Maria Silva Souza',
+    telefone: '5511977776666',
+    email: '',
+    nascimento: '',
+    cpf: '',
+    plano: 'Anual VIP (12x de R$ 69,90)',
+    pagamento: 'pix',
+    jaPagou: false,
+    observacao: '',
+  }
+
+  it('envia o pedido ao sistema com a chave do robô', async () => {
+    const t = montar({ respostas: [{ json: { ok: true, aluno: 'novo' } }] })
+    const ok = await t.envios.cadastrar(PEDIDO)
+    assert.equal(ok, true)
+    assert.equal(t.chamadas[0]!.url, 'https://sistema.exemplo/api/bot/cadastro')
+    assert.equal(t.chamadas[0]!.auth, 'Bearer chave-secreta')
+    assert.equal(t.chamadas[0]!.corpo?.nome, 'Maria Silva Souza')
+    assert.equal(t.chamadas[0]!.corpo?.ref, '5511977776666:1')
+  })
+
+  it('tenta 3 vezes e desiste sem quebrar quando o sistema está fora do ar', async () => {
+    const t = montar({ respostas: [{ status: 503 }] })
+    const ok = await t.envios.cadastrar(PEDIDO)
+    assert.equal(ok, false)
+    assert.equal(t.chamadas.length, 3)
+  })
+
+  it('a ferramenta registrar_matricula manda o aluno ao sistema e não espera por ele', async () => {
+    const { criarDepsDeAgente, usarFerramenta, texto } = await import('./helpers.js')
+    const { responder } = await import('../src/agent.js')
+    const t = criarDepsDeAgente([
+      usarFerramenta('registrar_matricula', {
+        nome: 'Maria Silva Souza', telefone: '', email: '', nascimento: '', idade: '28', cpf: 'nao_informou',
+        plano: 'Anual VIP (12x de R$ 69,90)', pagamento: 'pix', observacao: '', ja_pagou: false,
+      }),
+      texto('ok'),
+    ])
+    const enviados: unknown[] = []
+    t.deps.sistema = { cadastrar: async (p) => (enviados.push(p), true) }
+    t.store.adicionarMensagem('5511977776666', 'user', 'quero fechar o anual')
+    await responder(t.deps, '5511977776666', 'Maria')
+    assert.equal(enviados.length, 1)
+    const p = enviados[0] as Record<string, unknown>
+    assert.equal(p.nome, 'Maria Silva Souza')
+    assert.equal(p.telefone, '5511977776666')
+    assert.equal(p.pagamento, 'pix')
+    assert.equal(p.jaPagou, false)
+    assert.match(String(p.ref), /^5511977776666:\d+$/)
+  })
+})
