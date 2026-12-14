@@ -99,6 +99,36 @@ export interface HandoffAtivo {
   ts: number
 }
 
+/** Quem escreveu, na tela de Conversas do sistema: o cliente, o bot (ou um aviso automático) ou uma pessoa da equipe. */
+export type Autor = 'cliente' | 'bot' | 'equipe'
+
+export interface MensagemDaConversa {
+  de: Autor
+  texto: string
+  ts: number
+  /** Nome de quem respondeu pelo sistema ("" quando foi pelo celular ou não é da equipe). */
+  por: string
+}
+
+export interface ResumoConversa {
+  chat: string
+  /** Nome do perfil no WhatsApp ("" quando não se sabe). */
+  nome: string
+  texto: string
+  de: Autor
+  ts: number
+  /** Até quando o bot fica calado nesta conversa (null = o bot está atendendo). */
+  comEquipeAte: number | null
+  motivo: string
+}
+
+/** Todas as mensagens das duas tabelas, com o mesmo formato. */
+const TODAS_AS_MENSAGENS = `
+  SELECT chat, CASE papel WHEN 'user' THEN 'cliente' ELSE 'bot' END AS de, conteudo AS texto, ts, '' AS por, id, 0 AS origem FROM mensagens
+  UNION ALL
+  SELECT chat, 'equipe' AS de, conteudo AS texto, ts, por, id, 1 AS origem FROM mensagens_equipe
+`
+
 /**
  * Guarda tudo o que precisa sobreviver a um reinício: histórico por cliente,
  * mensagens já processadas (a Meta reenvia webhooks) e conversas passadas para humanos.
@@ -139,6 +169,22 @@ export class Store {
         ts INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_mensagens_chat ON mensagens (chat, id);
+      -- O que a equipe respondeu. Fica separado de "mensagens" de propósito: a IA e os números do bot não mudam.
+      CREATE TABLE IF NOT EXISTS mensagens_equipe (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat TEXT NOT NULL,
+        conteudo TEXT NOT NULL,
+        por TEXT NOT NULL DEFAULT '',
+        wamid TEXT UNIQUE,
+        ts INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_mensagens_equipe_chat ON mensagens_equipe (chat, id);
+      CREATE TABLE IF NOT EXISTS contatos (
+        chat TEXT PRIMARY KEY,
+        nome TEXT NOT NULL,
+        jid TEXT NOT NULL,
+        ts INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS processadas (
         wamid TEXT PRIMARY KEY,
         ts INTEGER NOT NULL
@@ -600,6 +646,57 @@ export class Store {
 
   apagarConversa(chat: string): void {
     this.db.prepare('DELETE FROM mensagens WHERE chat = ?').run(chat)
+    this.db.prepare('DELETE FROM mensagens_equipe WHERE chat = ?').run(chat)
+    this.db.prepare('DELETE FROM contatos WHERE chat = ?').run(chat)
+  }
+
+  // --- Tela de Conversas do sistema ---
+
+  registrarRespostaDaEquipe(chat: string, texto: string, extra: { por?: string; wamid?: string } = {}, ts = Date.now()): void {
+    this.db
+      .prepare('INSERT OR IGNORE INTO mensagens_equipe (chat, conteudo, por, wamid, ts) VALUES (?, ?, ?, ?, ?)')
+      .run(chat, texto, extra.por ?? '', extra.wamid || null, ts)
+  }
+
+  /** Nome do perfil e endereço para responder. Valor vazio não apaga o que já se sabia. */
+  salvarContato(chat: string, dados: { nome?: string; jid?: string }, ts = Date.now()): void {
+    this.db
+      .prepare(
+        `INSERT INTO contatos (chat, nome, jid, ts) VALUES (?, ?, ?, ?)
+         ON CONFLICT(chat) DO UPDATE SET
+           nome = CASE WHEN excluded.nome = '' THEN contatos.nome ELSE excluded.nome END,
+           jid = CASE WHEN excluded.jid = '' THEN contatos.jid ELSE excluded.jid END,
+           ts = excluded.ts`,
+      )
+      .run(chat, (dados.nome ?? '').trim().slice(0, 80), dados.jid ?? '', ts)
+  }
+
+  contato(chat: string): { nome: string; jid: string } | undefined {
+    return this.db.prepare('SELECT nome, jid FROM contatos WHERE chat = ?').get(chat) as unknown as { nome: string; jid: string } | undefined
+  }
+
+  /** Uma linha por conversa, com a última mensagem, da mais recente para a mais antiga. */
+  conversas(limite = 100, agora = Date.now()): ResumoConversa[] {
+    return this.db
+      .prepare(
+        `SELECT u.chat AS chat, COALESCE(c.nome, '') AS nome, u.texto AS texto, u.de AS de, u.ts AS ts,
+                h.ate AS comEquipeAte, COALESCE(h.motivo, '') AS motivo
+           FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY chat ORDER BY ts DESC, origem DESC, id DESC) AS n FROM (${TODAS_AS_MENSAGENS})) u
+           LEFT JOIN contatos c ON c.chat = u.chat
+           LEFT JOIN handoff h ON h.chat = u.chat AND h.ate > ?
+          WHERE u.n = 1
+          ORDER BY u.ts DESC
+          LIMIT ?`,
+      )
+      .all(agora, limite) as unknown as ResumoConversa[]
+  }
+
+  /** As últimas `limite` mensagens de uma conversa (cliente, bot e equipe), da mais antiga para a mais nova. */
+  conversa(chat: string, limite = 200): MensagemDaConversa[] {
+    const linhas = this.db
+      .prepare(`SELECT de, texto, ts, por FROM (${TODAS_AS_MENSAGENS}) WHERE chat = ? ORDER BY ts DESC, origem DESC, id DESC LIMIT ?`)
+      .all(chat, limite) as unknown as MensagemDaConversa[]
+    return linhas.reverse()
   }
 
   /** Retorna true na primeira vez que vê o wamid e false se já foi processado. */
@@ -639,6 +736,8 @@ export class Store {
   limpar(retencaoDias: number, agora = Date.now()): void {
     const corte = agora - retencaoDias * 86_400_000
     this.db.prepare('DELETE FROM mensagens WHERE ts < ?').run(corte)
+    this.db.prepare('DELETE FROM mensagens_equipe WHERE ts < ?').run(corte)
+    this.db.prepare('DELETE FROM contatos WHERE ts < ?').run(corte)
     this.db.prepare('DELETE FROM processadas WHERE ts < ?').run(agora - 7 * 86_400_000)
     this.db.prepare('DELETE FROM handoff WHERE ate < ?').run(agora)
     this.db.prepare('DELETE FROM agendamentos WHERE inicio < ?').run(corte)

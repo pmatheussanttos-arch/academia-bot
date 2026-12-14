@@ -3,6 +3,7 @@ import { lerMemoria } from './memoria.js'
 import { Hono, type Context } from 'hono'
 import QRCode from 'qrcode'
 import type { EstadoWhatsapp } from './baileys.js'
+import { registrarConversas } from './conversas.js'
 import { tratarMensagem, type AtendimentoDeps } from './atendimento.js'
 import type { Config, ConfigWhatsapp } from './config.js'
 import type { FilaPorChave } from './fila.js'
@@ -328,6 +329,11 @@ export function criarApp(deps: AppDeps): Hono {
     if (voltou) return voltou
     return c.json({ liberado })
   })
+
+  // --- Conversas para o sistema da academia (só no modo QR, com o ADMIN_TOKEN no cabeçalho) ---
+  if (cfg.modoWhatsapp === 'qr' && deps.whatsappEstado) {
+    registrarConversas(app, deps, (cabecalho) => autorizado(cabecalho, undefined))
+  }
 
   // --- Teste do bot pelo navegador, sem WhatsApp (só o dono, com o ADMIN_TOKEN) ---
   app.get('/teste', (c) => {

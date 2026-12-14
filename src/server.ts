@@ -213,6 +213,7 @@ if (driver) {
   await driver.iniciar({
     dispatch: (msg) => {
       if (!store.marcarProcessada(msg.wamid)) return // o WhatsApp reenviou algo já tratado
+      store.salvarContato(msg.from, { nome: msg.nome, jid: driver.enderecoDe(msg.from) }) // nome e endereço para a tela de Conversas
       // PARAR: o aluno não quer mais aviso automático. O sistema grava, e a IA nem entra na conversa.
       if (envios && !ehNumeroDaEquipe(cfg, msg.from, msg.lid) && pediuPararAvisos(msg.texto)) {
         void (async () => {
@@ -223,13 +224,15 @@ if (driver) {
       }
       void fila.executar(msg.from, () => tratarMensagem(deps, msg))
     },
-    humano: (numero, texto, transferido) => {
+    humano: (numero, texto, transferido, origem) => {
       if (ehNumeroDaEquipe(cfg, numero)) return // conversa com quem recebe os avisos: não é um cliente
       // O celular da academia escreveu na conversa: o bot sai dela e só volta depois de um tempo sem ninguém da equipe.
       store.definirHandoff(numero, silencioHoras, transferido ? 'Transferido pela equipe.' : 'A equipe respondeu pelo WhatsApp.')
       store.registrarEvento('equipe_respondeu', numero, transferido ? 'transferido' : 'respondeu') // encerra a espera do cliente (avisos e lembretes)
       if (transferido) console.log(`[pausa] conversa de +${numero} marcada como "transferido": o bot volta após ${silencioHoras}h sem mensagem da equipe`)
-      if (texto) store.adicionarMensagem(numero, 'assistant', texto)
+      if (origem) store.salvarContato(numero, { jid: origem.jid })
+      // Guardado à parte: aparece na tela de Conversas, mas não muda o que a IA lê.
+      if (texto) store.registrarRespostaDaEquipe(numero, texto, { wamid: origem?.wamid })
     },
     falhaEntrega: (numero) => {
       if (ehNumeroDaEquipe(cfg, numero)) return

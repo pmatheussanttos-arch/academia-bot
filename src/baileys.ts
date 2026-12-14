@@ -32,7 +32,7 @@ export interface HandlersBaileys {
   /** Chama o atendimento para uma mensagem de cliente (o servidor serializa por número). */
   dispatch: (msg: MensagemRecebida) => void
   /** A equipe respondeu pelo próprio celular: o bot deve silenciar aquele cliente. */
-  humano: (numero: string, texto: string | undefined, transferido: boolean) => void
+  humano: (numero: string, texto: string | undefined, transferido: boolean, origem?: { wamid: string; jid: string }) => void
   /** A equipe escreveu "retomar" na conversa do cliente: o bot volta a responder aquele cliente. */
   liberar: (numero: string) => void
   /** O celular da academia escreveu um comando (pausar, retomar...) na conversa consigo mesmo. `responder` escreve lá. */
@@ -390,7 +390,7 @@ export class DriverBaileys implements ClienteWhatsapp {
 
     if (c.acao === 'humano') {
       // A equipe respondeu pelo celular: o bot sai da conversa.
-      this.handlers?.humano(c.numero, undefined, c.transferido)
+      this.handlers?.humano(c.numero, c.texto || undefined, c.transferido, { wamid: c.wamid, jid: c.jid })
       return
     }
 
@@ -420,6 +420,16 @@ export class DriverBaileys implements ClienteWhatsapp {
   }
 
   // --- ClienteWhatsapp ---
+
+  /** Endereço exato de onde veio a última mensagem deste cliente (para guardar e responder depois de um reinício). */
+  enderecoDe(numero: string): string | undefined {
+    return this.jidPorNumero.get(numero)
+  }
+
+  /** Reaprende um endereço guardado, sem passar por cima do que chegou depois que o bot ligou. */
+  lembrarEndereco(numero: string, jid: string): void {
+    if (jid && !this.jidPorNumero.has(numero)) this.jidPorNumero.set(numero, jid)
+  }
 
   async enviarTexto(numero: string, texto: string): Promise<void> {
     if (!this.sock) throw new Error('WhatsApp ainda não conectado')

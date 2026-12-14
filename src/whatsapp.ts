@@ -16,6 +16,8 @@ export interface MensagemRecebida {
 export interface ClienteWhatsapp {
   enviarTexto(para: string, texto: string, responderA?: string): Promise<void>
   marcarLida(wamid: string): Promise<void>
+  /** Só no modo QR: reensina o endereço de um cliente antes de responder. */
+  lembrarEndereco?(numero: string, jid: string): void
 }
 
 export class ErroWhatsapp extends Error {

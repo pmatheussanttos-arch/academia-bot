@@ -147,7 +147,7 @@ export function interpretarConteudo(message: Record<string, unknown> | null | un
 export type Classificacao =
   | { acao: 'ignorar' }
   | { acao: 'eco' } // mensagem enviada pelo próprio bot que voltou
-  | { acao: 'humano'; numero: string; jid: string; transferido: boolean } // a equipe respondeu pelo celular ("transferido" = escreveu a palavra)
+  | { acao: 'humano'; numero: string; jid: string; transferido: boolean; texto: string; wamid: string } // a equipe respondeu pelo celular ("transferido" = escreveu a palavra)
   | { acao: 'comando'; comando: Comando; jid: string } // o celular da academia escreveu um comando na conversa consigo mesmo
   | { acao: 'liberar'; numero: string; jid: string } // a equipe escreveu "retomar" na conversa do cliente: devolve ao bot
   | { acao: 'cliente'; msg: MensagemRecebida; jid: string }
@@ -164,6 +164,24 @@ function identificarContato(m: MensagemBaileys, telefone: string | undefined): {
   const lid = numeroDeJid(jid)
   const tel = telefone || telefoneDaChave(m.key)
   return tel && tel !== lid ? { numero: tel, lid } : { numero: lid }
+}
+
+const ANEXOS: Record<string, string> = {
+  image: '[foto]',
+  video: '[vídeo]',
+  document: '[documento]',
+  audio: '[áudio]',
+  sticker: '[figurinha]',
+  location: '[localização]',
+  contacts: '[contato]',
+}
+
+/** O que a equipe mandou, para aparecer na tela de Conversas ("" quando não há o que mostrar, como uma reação). */
+function textoDaEquipe(conteudo: { tipo: string; texto?: string }): string {
+  if (conteudo.tipo === 'text') return (conteudo.texto ?? '').trim().slice(0, 4000)
+  const anexo = ANEXOS[conteudo.tipo]
+  if (!anexo) return ''
+  return conteudo.texto ? `${anexo} ${conteudo.texto.trim().slice(0, 500)}` : anexo
 }
 
 /**
@@ -192,7 +210,7 @@ export function classificar(m: MensagemBaileys, idsDoBot: ReadonlySet<string>, t
       return comando ? { acao: 'comando', comando, jid } : { acao: 'ignorar' }
     }
     if (interpretarComando(texto)?.acao === 'retomar') return { acao: 'liberar', numero: contato.numero, jid }
-    return { acao: 'humano', numero: contato.numero, jid, transferido: ehPalavraTransferido(texto) }
+    return { acao: 'humano', numero: contato.numero, jid, transferido: ehPalavraTransferido(texto), texto: textoDaEquipe(conteudo), wamid: m.key.id ?? '' }
   }
 
   const conteudo = interpretarConteudo(m.message)
