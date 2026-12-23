@@ -153,7 +153,11 @@ const deps = {
   whatsappCfg,
   whatsappEstado: driver ? () => driver.estado() : undefined,
   iniciadoEm: Date.now(),
-  sistema: { cadastrar: async (p: PedidoParaSistema) => (await envios?.cadastrar(p)) ?? false },
+  sistema: {
+    cadastrar: async (p: PedidoParaSistema) => (await envios?.cadastrar(p)) ?? false,
+    // O aluno pede o app no WhatsApp: o sistema acha quem e pelo numero e devolve a mensagem pronta.
+    appDoAluno: async (telefone: string, cpf?: string) => await envios?.appDoAluno(telefone, cpf),
+  },
   // Junta mensagens seguidas do mesmo cliente numa resposta só (ver tratarMensagem).
   esperaAgruparMs: 3000,
   maisMensagensNaFila: (chat: string) => fila.naFila(chat) > 1,
@@ -190,16 +194,17 @@ const app = criarApp(deps)
 
 // Mensagens automáticas do sistema da academia (vencimento, atraso, aniversário, recuperação). Só no QR.
 if (driver && cfg.sistema) {
+  // O cliente existe sempre: mesmo no modo de teste o aluno pode pedir o app na conversa.
+  envios = new EnviosDoSistema({
+    url: cfg.sistema.url,
+    token: cfg.sistema.token,
+    store,
+    enviar: (numero, texto) => driver.enviarAutomatica(numero, texto),
+    conectado: () => driver.estado().status === 'conectado',
+  })
   if (cfg.numerosPermitidos.length > 0) {
-    console.log('⚠️  Modo de teste (NUMEROS_PERMITIDOS): as mensagens do sistema ficam DESLIGADAS para não gastar a fila de alunos reais.')
+    console.log('⚠️  Modo de teste (NUMEROS_PERMITIDOS): as mensagens automáticas ficam DESLIGADAS para não gastar a fila de alunos reais. O app do aluno continua funcionando na conversa.')
   } else {
-    envios = new EnviosDoSistema({
-      url: cfg.sistema.url,
-      token: cfg.sistema.token,
-      store,
-      enviar: (numero, texto) => driver.enviarAutomatica(numero, texto),
-      conectado: () => driver.estado().status === 'conectado',
-    })
     iniciarEnvios(envios)
     console.log(`📨 Mensagens do sistema LIGADAS (${cfg.sistema.url}). O limite e o horário são aplicados pelo sistema.`)
   }

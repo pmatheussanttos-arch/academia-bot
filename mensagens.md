@@ -160,14 +160,8 @@ Depois é só me mandar o comprovante por aqui.
 Pra finalizar o seu cadastro, me manda o seu nome completo, a sua idade e o seu CPF 😊
 
 ## link-app
-Baixe agora o nosso app Next Fit e tenha mais praticidade na palma da sua mão! 🏋️💪
+No nosso app você vê a sua ficha de treino, o vídeo de cada exercício e as suas avaliações 🏋️
 
-Com nosso app você pode:
-- Fazer check-in nas aulas e garantir sua vaga;
-- Acessar e interagir com sua ficha de treino;
-- Acompanhar seu progresso pelas avaliações físicas;
-- Visualizar e interagir com nossas notícias;
-- Efetuar pagamentos e renovar seu plano.
+Abra no celular: https://app.gflowfit.com.br/treino
 
-E não para por aí, baixe já!👇
-https://nextfit.com.br/appaluno
+É só entrar com o seu CPF. No primeiro acesso, toque em "Primeiro acesso": a recepção te passa o código.

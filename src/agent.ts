@@ -12,7 +12,7 @@ import { carregarInstrucoes, limparNome, montarSistema, situacaoDaConversa } fro
 import { formatarWhatsapp, linkRecepcao } from './recepcao.js'
 import type { Notificador } from './notify.js'
 import type { Store, UsoIa } from './store.js'
-import type { PedidoParaSistema } from './sistema.js'
+import type { PedidoParaSistema, RespostaApp } from './sistema.js'
 
 /** Só o que usamos do SDK, para os testes poderem trocar por um falso. */
 export interface ClienteClaude {
@@ -32,9 +32,15 @@ export interface AgenteDeps {
   aoUsarFerramenta?: (linha: string) => void
   /** Onde anotar o consumo da IA de cada chamada. Padrão: o banco desta conversa (a sala de teste aponta para o banco real). */
   registrarUso?: (u: UsoIa) => void
-  /** Sistema da academia: cria o aluno e o pedido de matrícula. Ausente nos testes e na sala de teste. */
-  sistema?: { cadastrar(p: PedidoParaSistema): Promise<boolean> }
+  /** Sistema da academia: cria o aluno e o pedido de matrícula, e acha o app do aluno pelo telefone. Ausente nos testes e na sala de teste. */
+  sistema?: {
+    cadastrar(p: PedidoParaSistema): Promise<boolean>
+    appDoAluno?(telefone: string, cpf?: string): Promise<RespostaApp | undefined>
+  }
 }
+
+/** Evento no historico da conversa: o robo mandou o app para este aluno. */
+export const EVENTO_APP_ENVIADO = 'app_enviado'
 
 export const MSG_HANDOFF_PADRAO = 'Ok, vou te transferir para um atendente. Aguarde um instante, que já vai te responder! 😊'
 export const MSG_ERRO_TECNICO = 'Tive um problema técnico aqui, mas já avisei a equipe para falar com você. 😊'
@@ -100,18 +106,15 @@ export function textoValores(cfg: Config): string {
   }
 }
 
-/** Mensagem com o link do aplicativo Next Fit. Reserva, caso o mensagens.md falhe. */
-export const APP_RESERVA = `Baixe agora o nosso app Next Fit e tenha mais praticidade na palma da sua mão! 🏋️💪
+/**
+ * Mensagem do app de treino da academia. So entra quando o sistema nao responde:
+ * o normal e o proprio sistema devolver o texto com o link e o codigo individual do aluno.
+ */
+export const APP_RESERVA = `No nosso app você vê a sua ficha de treino, o vídeo de cada exercício e as suas avaliações 🏋️
 
-Com nosso app você pode:
-- Fazer check-in nas aulas e garantir sua vaga;
-- Acessar e interagir com sua ficha de treino;
-- Acompanhar seu progresso pelas avaliações físicas;
-- Visualizar e interagir com nossas notícias;
-- Efetuar pagamentos e renovar seu plano.
+Abra no celular: https://app.gflowfit.com.br/treino
 
-E não para por aí, baixe já!👇
-https://nextfit.com.br/appaluno`
+É só entrar com o seu CPF. No primeiro acesso, toque em "Primeiro acesso": a recepção te passa o código.`
 
 /** Texto do link do app: o da seção "link-app" do mensagens.md (editável pelo dono), ou o de reserva. */
 export function textoApp(cfg: Config): string {
@@ -208,9 +211,14 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: 'enviar_link_app',
     description:
-      'Devolve a mensagem oficial com o link para baixar o aplicativo Next Fit (check-in nas aulas, ficha de treino, avaliações, notícias e pagamentos). Use quando um ALUNO pedir o aplicativo, o app, o link do app, ou o cadastro/acesso/login no aplicativo. Não use para quem está fechando uma matrícula nova (cadastro de plano: use registrar_matricula). Envie exatamente o que ela devolver.',
+      'Manda ao ALUNO o app de treino da academia: a ferramenta acha quem ele é pelo número desta conversa e devolve a mensagem pronta, com o link e, no primeiro acesso, o código individual dele. NUNCA peça o nome completo para usar esta ferramenta. Use quando o aluno pedir o app, o treino, a ficha de treino, o acesso, o login ou a senha do aplicativo. Não use para quem está fechando matrícula nova (use registrar_matricula). Envie exatamente o que ela devolver. Só preencha cpf se a ferramenta tiver pedido o CPF antes (número em mais de um cadastro).',
     strict: true,
-    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    input_schema: {
+      type: 'object',
+      properties: { cpf: { type: 'string', description: 'Só os números do CPF, e só quando a ferramenta tiver pedido antes. Use "" nas outras vezes.' } },
+      required: ['cpf'],
+      additionalProperties: false,
+    },
   },
   {
     name: 'alterar_avaliacao',
@@ -410,6 +418,20 @@ async function executarFerramenta(
   }
 
   if (bloco.name === 'enviar_link_app') {
+    // O sistema acha o aluno pelo numero desta conversa: nada de perguntar o nome.
+    const r = await deps.sistema?.appDoAluno?.(chat, campo(entrada.cpf, 14))
+    if (r?.achou) {
+      anotar(() => deps.store.registrarEvento(EVENTO_APP_ENVIADO, chat, r.temSenha ? 'ja tinha senha' : 'codigo novo'))
+      return resultado(
+        bloco,
+        `Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar nenhuma palavra, nem o link, nem o código, e sem acrescentar texto antes ou depois. Não faça outra pergunta.\n---\n${r.mensagem}\n---`,
+      )
+    }
+    if (r && !r.achou) {
+      // O sistema explica o que houve: número desconhecido, número de duas pessoas, ou já mandei hoje.
+      return resultado(bloco, `Responda ao cliente com esta mensagem, podendo ajustar só a pontuação:\n---\n${r.mensagem}\n---`)
+    }
+    // Sistema fora do ar: manda o link geral, sem código, para o aluno não ficar sem resposta.
     return resultado(
       bloco,
       `Envie ao cliente EXATAMENTE a mensagem entre as linhas "---", sem mudar nenhuma palavra nem o link e sem acrescentar texto antes ou depois. Não faça outra pergunta.\n---\n${textoApp(deps.cfg)}\n---`,

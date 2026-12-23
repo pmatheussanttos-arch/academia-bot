@@ -34,6 +34,17 @@ export interface SistemaDeps {
 }
 
 /** Dados da matrícula enviados ao sistema. */
+/** Resposta do sistema ao pedido do app (o texto já vem pronto de lá). */
+export interface RespostaApp {
+  achou: boolean
+  mensagem: string
+  /** Só quando achou. */
+  primeiroNome?: string
+  temSenha?: boolean
+  /** Só quando não achou: nao_encontrado | varios | demais. */
+  motivo?: string
+}
+
 export interface PedidoParaSistema {
   ref: string
   nome: string
@@ -138,6 +149,20 @@ export class EnviosDoSistema {
       }
     }
     return false
+  }
+
+  /**
+   * O aluno pediu o treino/app: o sistema acha quem é pelo número de quem escreveu e devolve a mensagem
+   * pronta, com o link e, no primeiro acesso, o código individual. O robô não pergunta nome nem CPF —
+   * só manda o CPF quando o sistema disser que o número está em mais de um cadastro.
+   */
+  async appDoAluno(telefone: string, cpf?: string): Promise<RespostaApp | undefined> {
+    try {
+      return await this.chamar<RespostaApp>('/api/bot/app', { method: 'POST', body: JSON.stringify({ telefone, cpf: cpf ?? '' }) })
+    } catch (err) {
+      this.log(`não consegui pegar o app do aluno: ${err instanceof Error ? err.message : err}`)
+      return undefined
+    }
   }
 
   /** O cliente escreveu PARAR: o sistema nunca mais manda aviso automático para esse telefone. */
