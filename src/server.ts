@@ -156,7 +156,7 @@ const deps = {
   sistema: {
     cadastrar: async (p: PedidoParaSistema) => (await envios?.cadastrar(p)) ?? false,
     // O aluno pede o app no WhatsApp: o sistema acha quem e pelo numero e devolve a mensagem pronta.
-    appDoAluno: async (telefone: string, cpf?: string) => await envios?.appDoAluno(telefone, cpf),
+    appDoAluno: async (telefone: string, cpf?: string, nascimento?: string) => await envios?.appDoAluno(telefone, cpf, nascimento),
   },
   // Junta mensagens seguidas do mesmo cliente numa resposta só (ver tratarMensagem).
   esperaAgruparMs: 3000,

@@ -35,7 +35,7 @@ export interface AgenteDeps {
   /** Sistema da academia: cria o aluno e o pedido de matrícula, e acha o app do aluno pelo telefone. Ausente nos testes e na sala de teste. */
   sistema?: {
     cadastrar(p: PedidoParaSistema): Promise<boolean>
-    appDoAluno?(telefone: string, cpf?: string): Promise<RespostaApp | undefined>
+    appDoAluno?(telefone: string, cpf?: string, nascimento?: string): Promise<RespostaApp | undefined>
   }
 }
 
@@ -211,12 +211,15 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: 'enviar_link_app',
     description:
-      'Manda ao ALUNO o app de treino da academia: a ferramenta acha quem ele é pelo número desta conversa e devolve a mensagem pronta, com o link e, no primeiro acesso, o código individual dele. NUNCA peça o nome completo para usar esta ferramenta. Use quando o aluno pedir o app, o treino, a ficha de treino, o acesso, o login ou a senha do aplicativo. Não use para quem está fechando matrícula nova (use registrar_matricula). Envie exatamente o que ela devolver. Só preencha cpf se a ferramenta tiver pedido o CPF antes (número em mais de um cadastro).',
+      'Manda ao ALUNO o app de treino da academia: a ferramenta acha quem ele é pelo número desta conversa e devolve a mensagem pronta, com o link e, no primeiro acesso, o código individual dele. NUNCA peça o nome completo para usar esta ferramenta. Use quando o aluno pedir o app, o treino, a ficha de treino, o acesso, o login ou a senha do aplicativo. Não use para quem está fechando matrícula nova (use registrar_matricula). Envie exatamente o que ela devolver. Chame primeiro com cpf e nascimento vazios. Só preencha depois que a ferramenta pedir: o CPF (número em mais de um cadastro) ou o CPF e a data de nascimento (número não está no cadastro).',
     strict: true,
     input_schema: {
       type: 'object',
-      properties: { cpf: { type: 'string', description: 'Só os números do CPF, e só quando a ferramenta tiver pedido antes. Use "" nas outras vezes.' } },
-      required: ['cpf'],
+      properties: {
+        cpf: { type: 'string', description: 'Só os números do CPF, e só quando a ferramenta tiver pedido antes. Use "" nas outras vezes.' },
+        nascimento: { type: 'string', description: 'Data de nascimento no formato dd/mm/aaaa, e só quando a ferramenta tiver pedido antes. Use "" nas outras vezes.' },
+      },
+      required: ['cpf', 'nascimento'],
       additionalProperties: false,
     },
   },
@@ -419,7 +422,7 @@ async function executarFerramenta(
 
   if (bloco.name === 'enviar_link_app') {
     // O sistema acha o aluno pelo numero desta conversa: nada de perguntar o nome.
-    const r = await deps.sistema?.appDoAluno?.(chat, campo(entrada.cpf, 14))
+    const r = await deps.sistema?.appDoAluno?.(chat, campo(entrada.cpf, 14), campo(entrada.nascimento, 10))
     if (r?.achou) {
       anotar(() => deps.store.registrarEvento(EVENTO_APP_ENVIADO, chat, r.temSenha ? 'ja tinha senha' : 'codigo novo'))
       return resultado(
@@ -428,7 +431,7 @@ async function executarFerramenta(
       )
     }
     if (r && !r.achou) {
-      // O sistema explica o que houve: número desconhecido, número de duas pessoas, ou já mandei hoje.
+      // O sistema explica o que houve: precisa de CPF e nascimento, não conferiu, número de duas pessoas, ou já mandei hoje.
       return resultado(bloco, `Responda ao cliente com esta mensagem, podendo ajustar só a pontuação:\n---\n${r.mensagem}\n---`)
     }
     // Sistema fora do ar: manda o link geral, sem código, para o aluno não ficar sem resposta.

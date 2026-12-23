@@ -45,32 +45,32 @@ describe('ferramenta enviar_link_app', () => {
   it('é para o aluno que pede o app e nunca pede o nome completo', () => {
     const f = FERRAMENTAS.find((x) => x.name === 'enviar_link_app')!
     assert.ok(f)
-    // Só o CPF, e só quando o sistema pedir: nome completo nunca.
-    assert.deepEqual(Object.keys((f.input_schema as { properties: Record<string, unknown> }).properties), ['cpf'])
+    // Só CPF e nascimento, e só quando o sistema pedir: nome completo nunca.
+    assert.deepEqual(Object.keys((f.input_schema as { properties: Record<string, unknown> }).properties), ['cpf', 'nascimento'])
     assert.match(f.description!, /NUNCA peça o nome completo/)
     assert.match(f.description!, /ALUNO/)
   })
 
   it('o sistema acha o aluno pelo número e a ferramenta manda enviar a mensagem pronta', async () => {
-    const t = criarDepsDeAgente([usarFerramenta('enviar_link_app', { cpf: '' }), texto('ok')])
-    const pedidos: Array<{ telefone: string; cpf?: string }> = []
+    const t = criarDepsDeAgente([usarFerramenta('enviar_link_app', { cpf: '', nascimento: '' }), texto('ok')])
+    const pedidos: Array<{ telefone: string; cpf?: string; nascimento?: string }> = []
     t.deps.sistema = {
       cadastrar: async () => true,
-      appDoAluno: async (telefone, cpf) => {
-        pedidos.push({ telefone, cpf })
+      appDoAluno: async (telefone, cpf, nascimento) => {
+        pedidos.push({ telefone, cpf, nascimento })
         return { achou: true, mensagem: `Oi, Joana!\n\n${LINK}\n\nCódigo: 654321`, primeiroNome: 'Joana', temSenha: false }
       },
     }
     t.store.adicionarMensagem(CHAT, 'user', 'quero ver meu treino no celular')
     await responder(t.deps, CHAT, undefined)
-    assert.deepEqual(pedidos, [{ telefone: CHAT, cpf: '' }])
+    assert.deepEqual(pedidos, [{ telefone: CHAT, cpf: '', nascimento: '' }])
     const r = JSON.stringify(t.chamadas[1]!.messages.at(-1)!.content)
     assert.match(r, /EXATAMENTE/)
     assert.ok(r.includes('654321'), 'o código individual tem que chegar ao aluno')
   })
 
   it('número desconhecido: manda a resposta do sistema, sem pedir o nome', async () => {
-    const t = criarDepsDeAgente([usarFerramenta('enviar_link_app', { cpf: '' }), texto('ok')])
+    const t = criarDepsDeAgente([usarFerramenta('enviar_link_app', { cpf: '', nascimento: '' }), texto('ok')])
     t.deps.sistema = {
       cadastrar: async () => true,
       appDoAluno: async () => ({ achou: false, motivo: 'nao_encontrado', mensagem: 'Não achei seu cadastro por este número. Fale com a recepção.' }),
@@ -83,7 +83,7 @@ describe('ferramenta enviar_link_app', () => {
   })
 
   it('sistema fora do ar: o aluno ainda recebe o link geral', async () => {
-    const t = criarDepsDeAgente([usarFerramenta('enviar_link_app', { cpf: '' }), texto('ok')])
+    const t = criarDepsDeAgente([usarFerramenta('enviar_link_app', { cpf: '', nascimento: '' }), texto('ok')])
     t.deps.sistema = { cadastrar: async () => true, appDoAluno: async () => undefined }
     t.store.adicionarMensagem(CHAT, 'user', 'me manda o app')
     await responder(t.deps, CHAT, undefined)

@@ -153,12 +153,12 @@ export class EnviosDoSistema {
 
   /**
    * O aluno pediu o treino/app: o sistema acha quem é pelo número de quem escreveu e devolve a mensagem
-   * pronta, com o link e, no primeiro acesso, o código individual. O robô não pergunta nome nem CPF —
-   * só manda o CPF quando o sistema disser que o número está em mais de um cadastro.
+   * pronta, com o link e, no primeiro acesso, o código individual. O robô não pergunta o nome;
+   * só manda CPF e nascimento quando o sistema pedir (número repetido ou fora do cadastro).
    */
-  async appDoAluno(telefone: string, cpf?: string): Promise<RespostaApp | undefined> {
+  async appDoAluno(telefone: string, cpf?: string, nascimento?: string): Promise<RespostaApp | undefined> {
     try {
-      return await this.chamar<RespostaApp>('/api/bot/app', { method: 'POST', body: JSON.stringify({ telefone, cpf: cpf ?? '' }) })
+      return await this.chamar<RespostaApp>('/api/bot/app', { method: 'POST', body: JSON.stringify({ telefone, cpf: cpf ?? '', nascimento: nascimento ?? '' }) })
     } catch (err) {
       this.log(`não consegui pegar o app do aluno: ${err instanceof Error ? err.message : err}`)
       return undefined
