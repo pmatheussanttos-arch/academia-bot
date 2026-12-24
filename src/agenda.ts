@@ -38,6 +38,8 @@ export interface Agenda {
   funcionamento?: Record<DiaSemana, Array<[string, string]>>
   /** Datas (AAAA-MM-DD) sem visitas, como feriados. */
   diasFechados: string[]
+  /** Datas com horário diferente do normal (ex.: véspera de Natal). Vale no lugar do dia da semana. */
+  datasEspeciais?: Record<string, { funcionamento: Array<[string, string]>; janelas: Array<[string, string]> }>
   /** Faixas do dia usadas para filtrar os horários oferecidos (pares [primeiro, último], ambos incluídos). */
   periodos: Record<Periodo, [string, string]>
 }
@@ -112,8 +114,25 @@ export function carregarAgenda(caminho: string): Agenda {
     janelas,
     ...(funcionamento ? { funcionamento } : {}),
     diasFechados: diasFechados as string[],
+    ...(a.datasEspeciais ? { datasEspeciais: lerDatasEspeciais(a.datasEspeciais, erro) } : {}),
     periodos,
   }
+}
+
+function lerDatasEspeciais(bruto: unknown, erro: (msg: string) => never): NonNullable<Agenda['datasEspeciais']> {
+  const saida: NonNullable<Agenda['datasEspeciais']> = {}
+  for (const [data, valor] of Object.entries(bruto as Record<string, Record<string, unknown>>)) {
+    if (!dataExiste(data)) erro(`"datasEspeciais" precisa usar datas reais: ${data}`)
+    const faixas = (nome: 'funcionamento' | 'janelas'): Array<[string, string]> => {
+      const lista = valor?.[nome]
+      if (!Array.isArray(lista) || !lista.every((p) => Array.isArray(p) && p.length === 2 && HHMM.test(p[0]) && HHMM.test(p[1]) && p[0] <= p[1])) {
+        return erro(`"datasEspeciais.${data}.${nome}" precisa ser uma lista como [["05:00","11:00"]]`)
+      }
+      return lista as Array<[string, string]>
+    }
+    saida[data] = { funcionamento: faixas('funcionamento'), janelas: faixas('janelas') }
+  }
+  return saida
 }
 
 /** A academia está funcionando neste instante? (dia fechado/feriado conta como fechada) */
@@ -123,7 +142,7 @@ export function abertoEm(agenda: Agenda, instante: number): boolean {
   const dataISO = `${get('year')}-${get('month')}-${get('day')}`
   if (agenda.diasFechados.includes(dataISO)) return false
   const agoraMin = Number(get('hour')) * 60 + Number(get('minute'))
-  const faixas = (agenda.funcionamento ?? agenda.janelas)[diaDaSemana(dataISO)]
+  const faixas = agenda.datasEspeciais?.[dataISO]?.funcionamento ?? (agenda.funcionamento ?? agenda.janelas)[diaDaSemana(dataISO)]
   return faixas.some(([de, ate]) => agoraMin >= minutos(de) && agoraMin < minutos(ate))
 }
 
@@ -166,7 +185,7 @@ export function diaDaSemana(dataISO: string): DiaSemana {
 /** Todos os horários de início possíveis no dia, sem olhar o que já foi reservado. */
 export function horariosDoDia(agenda: Agenda, dataISO: string): string[] {
   const saida: string[] = []
-  for (const [inicio, ultimo] of agenda.janelas[diaDaSemana(dataISO)]) {
+  for (const [inicio, ultimo] of agenda.datasEspeciais?.[dataISO]?.janelas ?? agenda.janelas[diaDaSemana(dataISO)]) {
     for (let m = minutos(inicio); m <= minutos(ultimo); m += agenda.duracaoMin) saida.push(formatarHora(m))
   }
   return saida

@@ -208,6 +208,18 @@ Nunca informe valores diferentes destes.
 - Domingos: fechado
 - Feriados: normalmente fechado. Quando a academia abre em algum feriado, ela divulga um aviso. Você não sabe quais feriados terão funcionamento: diga que o padrão é fechado e que os avisos são divulgados. Se a pessoa precisar de certeza sobre uma data específica, chame a equipe.
 
+**Fim de ano (vale mais que os horários normais acima; só até 03/01/2027, depois ignore):**
+- 24/12: aberto das 5h às 11h e das 14h às 17h
+- 25/12: fechado (feriado)
+- 26/12 (sábado): fechado
+- 31/12: fechado
+- 01/01/2027: fechado (feriado)
+- 02/01 (sábado): fechado
+- 03/01: domingo, fechado
+- A partir de 04/01: horário normal (5h às 12h e 14h às 21h)
+- De 28 a 30/12 o horário é o normal.
+Nessas datas, responda direto, sem chamar a equipe. Se a pessoa disser que vai treinar num dia ou horário fechado, avise com gentileza e diga quando abre.
+
 Use a data e a hora informadas no início da conversa para dizer se a academia está aberta agora e quando abre de novo.
 
 ## Perguntas frequentes
